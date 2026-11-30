@@ -27,10 +27,18 @@ use crate::spaces::{
     SpaceAccessError,
 };
 
+#[derive(Clone, Copy, Debug, Default)]
+pub struct AuthAttemptState {
+    pub failures: u32,
+    pub window_start: i64,
+    pub locked_until: i64,
+}
+
 pub struct AppState {
     pub config: Config,
     pub db: Db,
     pub dl_debounce: Mutex<HashMap<(String, String), i64>>,
+    pub auth_failures: Mutex<HashMap<String, AuthAttemptState>>,
     pub seq: Mutex<u64>,
 }
 
@@ -190,15 +198,76 @@ async fn handle_auth_get(State(state): State<Arc<AppState>>, headers: HeaderMap)
     (StatusCode::OK, Json(body)).into_response()
 }
 
+fn client_ip(headers: &HeaderMap) -> String {
+    headers
+        .get("X-Real-IP")
+        .and_then(|v| v.to_str().ok())
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .unwrap_or("local")
+        .to_string()
+}
+
+fn check_auth_cooldown(state: &AppState, ip: &str, now: i64) -> Option<i64> {
+    let Ok(map) = state.auth_failures.lock() else {
+        return None;
+    };
+    let st = map.get(ip)?;
+    if st.locked_until > now {
+        Some((st.locked_until - now).max(1))
+    } else {
+        None
+    }
+}
+
+fn record_auth_failure(state: &AppState, ip: &str, now: i64) {
+    let Ok(mut map) = state.auth_failures.lock() else {
+        return;
+    };
+    if map.len() > 4096 {
+        map.retain(|_, v| now - v.window_start < 1800 || v.locked_until > now);
+    }
+    let entry = map.entry(ip.to_string()).or_default();
+    if entry.window_start == 0 || now - entry.window_start > 900 {
+        entry.failures = 0;
+        entry.window_start = now;
+        entry.locked_until = 0;
+    }
+    entry.failures = entry.failures.saturating_add(1);
+    if entry.failures >= 5 {
+        let shift = (entry.failures - 5).min(4);
+        let penalty = (60_i64 << shift).min(900);
+        entry.locked_until = now + penalty;
+    }
+}
+
+fn clear_auth_failures(state: &AppState, ip: &str) {
+    if let Ok(mut map) = state.auth_failures.lock() {
+        map.remove(ip);
+    }
+}
+
 async fn handle_auth_post(State(state): State<Arc<AppState>>, headers: HeaderMap) -> Response {
+    let ip = client_ip(&headers);
+    let now = now_unix();
+    if let Some(retry_after) = check_auth_cooldown(&state, &ip, now) {
+        let mut resp = empty_status(StatusCode::TOO_MANY_REQUESTS);
+        if let Ok(hdr) = HeaderValue::from_str(&retry_after.to_string()) {
+            resp.headers_mut().insert("Retry-After", hdr);
+        }
+        return resp;
+    }
+
     let pass_key = headers
         .get("X-Pass-Key")
         .and_then(|v| v.to_str().ok())
         .unwrap_or("");
     let Some((space_id, role)) = authenticate_passkey(&state.config, pass_key) else {
+        record_auth_failure(&state, &ip, now);
         return empty_status(StatusCode::UNAUTHORIZED);
     };
-    let exp = now_unix() + state.config.session_ttl_secs;
+    clear_auth_failures(&state, &ip);
+    let exp = now + state.config.session_ttl_secs;
     let claims = SessionClaims {
         space_id: space_id.clone(),
         role,
@@ -315,6 +384,7 @@ async fn handle_put(
     let Some(safe_name) = sanitize_upload_filename(&raw_filename) else {
         return empty_status(StatusCode::BAD_REQUEST);
     };
+    let existing_inbox_bytes = state.db.total_inbox_bytes().unwrap_or(0);
     if let Some(len_hdr) = req.headers().get(CONTENT_LENGTH) {
         let Ok(len_str) = len_hdr.to_str() else {
             return empty_status(StatusCode::BAD_REQUEST);
@@ -325,6 +395,11 @@ async fn handle_put(
         if declared > state.config.max_upload_bytes {
             return empty_status(StatusCode::PAYLOAD_TOO_LARGE);
         }
+        if existing_inbox_bytes.saturating_add(declared) > state.config.max_inbox_bytes {
+            return empty_status(StatusCode::INSUFFICIENT_STORAGE);
+        }
+    } else if existing_inbox_bytes >= state.config.max_inbox_bytes {
+        return empty_status(StatusCode::INSUFFICIENT_STORAGE);
     }
 
     let tmp_dir = space.inbox_dir.join(".tmp");
@@ -365,6 +440,10 @@ async fn handle_put(
         if written > state.config.max_upload_bytes {
             let _ = fs::remove_file(&tmp_path).await;
             return empty_status(StatusCode::PAYLOAD_TOO_LARGE);
+        }
+        if existing_inbox_bytes.saturating_add(written) > state.config.max_inbox_bytes {
+            let _ = fs::remove_file(&tmp_path).await;
+            return empty_status(StatusCode::INSUFFICIENT_STORAGE);
         }
         hasher.update(&chunk);
         if file.write_all(&chunk).await.is_err() {

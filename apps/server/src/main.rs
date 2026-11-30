@@ -43,6 +43,7 @@ async fn main() {
         config,
         db,
         dl_debounce: Mutex::new(HashMap::new()),
+        auth_failures: Mutex::new(HashMap::new()),
         seq: Mutex::new(0),
     });
 
@@ -157,6 +158,7 @@ mod tests {
             config,
             db,
             dl_debounce: Mutex::new(HashMap::new()),
+            auth_failures: Mutex::new(HashMap::new()),
             seq: Mutex::new(0),
         });
         (tmp, state, default_key, bob_key, admin_key)
@@ -368,5 +370,93 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(adm_del.status(), StatusCode::NO_CONTENT);
+    }
+
+    #[tokio::test]
+    async fn auth_rate_limits_repeated_failures_per_ip() {
+        let (_tmp, state, default_key, _, _) = setup_fixture();
+        let app = build_router(state);
+        let bad = sha256_hex(b"wrong");
+
+        for _ in 0..5 {
+            let r = app
+                .clone()
+                .oneshot(
+                    Request::builder()
+                        .method("POST")
+                        .uri("/u/auth")
+                        .header("X-Real-IP", "203.0.113.10")
+                        .header("X-Pass-Key", &bad)
+                        .body(Body::empty())
+                        .unwrap(),
+                )
+                .await
+                .unwrap();
+            assert_eq!(r.status(), StatusCode::UNAUTHORIZED);
+        }
+
+        // 6th attempt from same IP must be cooled down with 429 + Retry-After
+        let blocked = app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method("POST")
+                    .uri("/u/auth")
+                    .header("X-Real-IP", "203.0.113.10")
+                    .header("X-Pass-Key", &default_key)
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(blocked.status(), StatusCode::TOO_MANY_REQUESTS);
+        assert!(blocked.headers().contains_key("retry-after"));
+
+        // Distinct IP is unaffected and succeeds
+        let other = app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method("POST")
+                    .uri("/u/auth")
+                    .header("X-Real-IP", "203.0.113.11")
+                    .header("X-Pass-Key", &default_key)
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(other.status(), StatusCode::OK);
+    }
+
+    #[tokio::test]
+    async fn upload_rejects_when_inbox_quota_exceeded() {
+        let (_tmp, state, default_key, _, _) = setup_fixture();
+        let mut cfg = state.config.clone();
+        // Initial fixture has ~18 bytes in inbox; cap global inbox to 24 bytes
+        cfg.max_inbox_bytes = 24;
+        let capped_state = Arc::new(AppState {
+            config: cfg,
+            db: Db::open(&state.config.db_path).unwrap(),
+            dl_debounce: Mutex::new(HashMap::new()),
+            auth_failures: Mutex::new(HashMap::new()),
+            seq: Mutex::new(0),
+        });
+        let app = build_router(capped_state);
+        let (_, cookie, _) = login_cookie(&app, &default_key).await;
+
+        let r = app
+            .oneshot(
+                Request::builder()
+                    .method("PUT")
+                    .uri("/u/put/too_big.txt")
+                    .header("Cookie", &cookie)
+                    .header("Content-Length", "100")
+                    .body(Body::from(vec![b'x'; 100]))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(r.status(), StatusCode::INSUFFICIENT_STORAGE);
     }
 }

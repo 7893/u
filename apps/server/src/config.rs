@@ -31,6 +31,7 @@ pub struct Config {
     pub db_path: PathBuf,
     pub stats_seed_path: PathBuf,
     pub max_upload_bytes: u64,
+    pub max_inbox_bytes: u64,
     pub session_ttl_secs: i64,
     pub session_secret: Vec<u8>,
     pub default_space: String,
@@ -245,6 +246,10 @@ impl Config {
             .and_then(|v| v.parse::<u64>().ok())
             .filter(|&v| v > 0)
             .unwrap_or(1024 * 1024 * 1024);
+        let max_inbox_bytes = get_val("U_MAX_INBOX_BYTES")
+            .and_then(|v| v.parse::<u64>().ok())
+            .filter(|&v| v > 0)
+            .unwrap_or(4 * 1024 * 1024 * 1024);
         let session_ttl_secs = get_val("U_SESSION_TTL_SECS")
             .and_then(|v| v.parse::<i64>().ok())
             .filter(|&v| v >= 60)
@@ -393,6 +398,7 @@ impl Config {
             db_path,
             stats_seed_path,
             max_upload_bytes,
+            max_inbox_bytes,
             session_ttl_secs,
             session_secret,
             default_space,

@@ -278,6 +278,16 @@ impl Db {
         Ok(changed > 0)
     }
 
+    pub fn total_inbox_bytes(&self) -> Result<u64, String> {
+        let conn = self.conn.lock().map_err(|e| format!("db lock: {e}"))?;
+        let total: i64 = conn
+            .query_row("SELECT COALESCE(SUM(bytes), 0) FROM inbox_items", [], |r| {
+                r.get(0)
+            })
+            .map_err(|e| format!("sum inbox bytes: {e}"))?;
+        Ok(total.max(0) as u64)
+    }
+
     pub fn get_space_stats(&self, space_id: &str) -> Result<SpaceStatsSummary, String> {
         let conn = self.conn.lock().map_err(|e| format!("db lock: {e}"))?;
         let mut downloads = HashMap::new();
