@@ -123,49 +123,73 @@ impl Db {
         Ok(())
     }
 
+    fn collect_dir_files(
+        dir_path: &Path,
+        status: &'static str,
+        recursive_depth: u8,
+        out: &mut Vec<(String, String, u64, i64, &'static str)>,
+        seen: &mut HashSet<String>,
+    ) {
+        let Ok(read_dir) = fs::read_dir(dir_path) else {
+            return;
+        };
+        for entry in read_dir.flatten() {
+            let name_os = entry.file_name();
+            let Some(filename) = name_os.to_str() else {
+                continue;
+            };
+            if filename.starts_with('.') {
+                continue;
+            }
+            let Ok(meta) = entry.metadata() else {
+                continue;
+            };
+            if meta.is_dir() {
+                if recursive_depth > 0 && filename != "archive" {
+                    Self::collect_dir_files(&entry.path(), status, recursive_depth - 1, out, seen);
+                }
+                continue;
+            }
+            if !meta.is_file() {
+                continue;
+            }
+            let (display_name, parsed_ts) = parse_upload_stored_name(filename);
+            let uploaded_at = parsed_ts.unwrap_or_else(|| {
+                meta.modified()
+                    .ok()
+                    .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+                    .map(|d| d.as_secs() as i64)
+                    .unwrap_or_else(now_unix)
+            });
+            seen.insert(filename.to_string());
+            out.push((
+                filename.to_string(),
+                display_name,
+                meta.len(),
+                uploaded_at,
+                status,
+            ));
+        }
+    }
+
     pub fn sync_space_inbox(&self, space_id: &str, inbox_dir: &Path) -> Result<(), String> {
         let mut disk_entries: Vec<(String, String, u64, i64, &'static str)> = Vec::new();
         let mut present_names: HashSet<String> = HashSet::new();
 
-        for (dir_path, status) in [
-            (inbox_dir.to_path_buf(), "pending"),
-            (inbox_dir.join("archive"), "archived"),
-        ] {
-            let Ok(read_dir) = fs::read_dir(&dir_path) else {
-                continue;
-            };
-            for entry in read_dir.flatten() {
-                let name_os = entry.file_name();
-                let Some(filename) = name_os.to_str() else {
-                    continue;
-                };
-                if filename.starts_with('.') {
-                    continue;
-                }
-                let Ok(meta) = entry.metadata() else {
-                    continue;
-                };
-                if !meta.is_file() {
-                    continue;
-                }
-                let (display_name, parsed_ts) = parse_upload_stored_name(filename);
-                let uploaded_at = parsed_ts.unwrap_or_else(|| {
-                    meta.modified()
-                        .ok()
-                        .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
-                        .map(|d| d.as_secs() as i64)
-                        .unwrap_or_else(now_unix)
-                });
-                present_names.insert(filename.to_string());
-                disk_entries.push((
-                    filename.to_string(),
-                    display_name,
-                    meta.len(),
-                    uploaded_at,
-                    status,
-                ));
-            }
-        }
+        Self::collect_dir_files(
+            inbox_dir,
+            "pending",
+            0,
+            &mut disk_entries,
+            &mut present_names,
+        );
+        Self::collect_dir_files(
+            &inbox_dir.join("archive"),
+            "archived",
+            3,
+            &mut disk_entries,
+            &mut present_names,
+        );
 
         let mut conn = self.conn.lock().map_err(|e| format!("db lock: {e}"))?;
         let tx = conn.transaction().map_err(|e| format!("tx: {e}"))?;

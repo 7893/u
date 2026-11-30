@@ -97,6 +97,12 @@ mod tests {
             b"friend note",
         )
         .unwrap();
+        fs::create_dir_all(root.join("data/inbox/archive/batch_sub")).unwrap();
+        fs::write(
+            root.join("data/inbox/archive/batch_sub/20261124_000100_123456_old.txt"),
+            b"archived",
+        )
+        .unwrap();
         fs::write(
             root.join("data/spaces/bob/deliverables/batches/b2/b.pdf"),
             b"%PDF-1.7\nbob",
@@ -234,7 +240,29 @@ mod tests {
             serde_json::from_slice(&stats_a.into_body().collect().await.unwrap().to_bytes())
                 .unwrap();
         assert_eq!(stats_json["total_downloads"], 27);
-        assert_eq!(stats_json["receipts"][0]["name"], "note.txt");
+        let rcpts = stats_json["receipts"].as_array().unwrap();
+        assert_eq!(rcpts.len(), 2);
+        assert_eq!(rcpts[0]["name"], "note.txt");
+        assert_eq!(rcpts[1]["name"], "old.txt");
+        assert_eq!(rcpts[1]["status"], "archived");
+
+        // Nested archive subdir file resolves via /u/inbox/files/
+        let arch_dl = app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .uri("/u/inbox/files/20261124_000100_123456_old.txt")
+                    .header("Cookie", &cookie_a)
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(arch_dl.status(), StatusCode::OK);
+        assert_eq!(
+            arch_dl.headers().get("x-accel-redirect").unwrap(),
+            "/u/_internal_inbox_files/archive/batch_sub/20261124_000100_123456_old.txt"
+        );
 
         // Friend A cannot access Bob's space
         let cross = app

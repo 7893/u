@@ -487,13 +487,8 @@ async fn handle_inbox_download(
         Ok(s) => s,
         Err(err) => return map_space_err(err),
     };
-    let Some((_disk, status)) = resolve_inbox_file_path(space, &raw_name) else {
+    let Some((_disk, subrel)) = resolve_inbox_file_path(space, &raw_name) else {
         return empty_status(StatusCode::NOT_FOUND);
-    };
-    let subrel = if status == "archived" {
-        format!("archive/{raw_name}")
-    } else {
-        raw_name.clone()
     };
     if method == Method::GET {
         let client_ip = headers
@@ -527,13 +522,8 @@ async fn handle_inbox_view(
         Ok(s) => s,
         Err(err) => return map_space_err(err),
     };
-    let Some((_disk, status)) = resolve_inbox_file_path(space, &raw_name) else {
+    let Some((_disk, subrel)) = resolve_inbox_file_path(space, &raw_name) else {
         return empty_status(StatusCode::NOT_FOUND);
-    };
-    let subrel = if status == "archived" {
-        format!("archive/{raw_name}")
-    } else {
-        raw_name
     };
     accel_response(&format!("{}/{}", space.internal_inbox_view_prefix, subrel))
 }

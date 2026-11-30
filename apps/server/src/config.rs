@@ -139,14 +139,20 @@ fn read_or_create_secret(root: &Path, env_val: Option<String>) -> Vec<u8> {
         return raw.into_bytes();
     }
 
-    let secret_path = root.join("etc").join("session.secret");
-    if let Ok(existing) = fs::read_to_string(&secret_path) {
-        if let Some(decoded) = hex_to_bytes(&existing) {
-            if decoded.len() >= 16 {
-                return decoded;
+    for candidate in [
+        root.join("etc").join("session.secret"),
+        root.join("data").join("db").join("session.secret"),
+    ] {
+        if let Ok(existing) = fs::read_to_string(&candidate) {
+            if let Some(decoded) = hex_to_bytes(&existing) {
+                if decoded.len() >= 16 {
+                    return decoded;
+                }
             }
         }
     }
+
+    let secret_path = root.join("data").join("db").join("session.secret");
 
     let mut buf = [0u8; 32];
     if let Ok(mut f) = fs::File::open("/dev/urandom") {
@@ -189,10 +195,26 @@ fn is_valid_space_id(id: &str) -> bool {
 
 impl Config {
     pub fn load_from_env() -> Result<Self, String> {
-        let root = std::env::var("U_ROOT")
-            .map(PathBuf::from)
-            .unwrap_or_else(|_| PathBuf::from("/var/www/u"));
-        Self::load_with_root(root)
+        let mut cli_root: Option<PathBuf> = None;
+        let mut cli_listen: Option<String> = None;
+        let mut args = std::env::args().skip(1);
+        while let Some(arg) = args.next() {
+            match arg.as_str() {
+                "--root" => cli_root = args.next().map(PathBuf::from),
+                "--listen" => cli_listen = args.next(),
+                _ => {}
+            }
+        }
+        let root = cli_root.unwrap_or_else(|| {
+            std::env::var("U_ROOT")
+                .map(PathBuf::from)
+                .unwrap_or_else(|_| PathBuf::from("/var/www/u"))
+        });
+        let mut cfg = Self::load_with_root(root)?;
+        if let Some(addr) = cli_listen.filter(|s| !s.is_empty()) {
+            cfg.bind_addr = addr;
+        }
+        Ok(cfg)
     }
 
     pub fn load_with_root(root: PathBuf) -> Result<Self, String> {
@@ -215,7 +237,7 @@ impl Config {
         let bind_addr = get_val("U_BACKEND_BIND").unwrap_or_else(|| "127.0.0.1:19206".to_string());
         let db_path = get_val("U_DB_PATH")
             .map(PathBuf::from)
-            .unwrap_or_else(|| root.join("data").join("u.db"));
+            .unwrap_or_else(|| root.join("data").join("db").join("u.db"));
         let stats_seed_path = get_val("U_STATS_SEED")
             .map(PathBuf::from)
             .unwrap_or_else(|| root.join("public").join("stats.json"));

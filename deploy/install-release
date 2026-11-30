@@ -54,6 +54,8 @@ DEPLOY_PDFJS=${DEPLOY_PDFJS:-0}
 DEPLOY_BACKEND=${DEPLOY_BACKEND:-0}
 INSTALL_USER=${INSTALL_USER:-www}
 INSTALL_GROUP=${INSTALL_GROUP:-www}
+STATS_USER=${STATS_USER:-$INSTALL_USER}
+STATS_GROUP=${STATS_GROUP:-$INSTALL_GROUP}
 NGINX_USER=${NGINX_USER:-$INSTALL_USER}
 NGINX_CONF_DIR=${NGINX_CONF_DIR:-/usr/local/etc/nginx}
 NGINX_CONF_DIR=${NGINX_CONF_DIR%/}
@@ -67,6 +69,8 @@ require_abs REMOTE_BASE "$BASE"
 require_abs NGINX_CONF_DIR "$NGINX_CONF_DIR"
 require_name INSTALL_USER "$INSTALL_USER"
 require_name INSTALL_GROUP "$INSTALL_GROUP"
+require_name STATS_USER "$STATS_USER"
+require_name STATS_GROUP "$STATS_GROUP"
 require_name NGINX_USER "$NGINX_USER"
 require_name NGINX_GROUP "$NGINX_GROUP"
 case "$PY" in
@@ -124,8 +128,13 @@ if [ "$DEPLOY_BACKEND" -eq 1 ]; then
     echo "[ERR] Missing u-backend binary in $STAGE" >&2
     exit 1
   fi
+  sudo install -d -o "$STATS_USER" -g "$STATS_GROUP" -m 0750 "$BASE/data/db"
+  sudo install -d -o "$INSTALL_USER" -g "$STATS_GROUP" -m 0750 "$BASE/data/spaces"
   sudo install -o root -g wheel -m 0755 -- "$STAGE/u-backend" "$BASE/bin/u-backend.new"
   sudo mv -f -- "$BASE/bin/u-backend.new" "$BASE/bin/u-backend"
+  if [ -f "$STAGE/u_backend.rc" ] && [ -d /usr/local/etc/rc.d ]; then
+    sudo install -o root -g wheel -m 0755 -- "$STAGE/u_backend.rc" /usr/local/etc/rc.d/u_backend
+  fi
   if command -v service >/dev/null 2>&1; then
     sudo service u_backend restart
   fi

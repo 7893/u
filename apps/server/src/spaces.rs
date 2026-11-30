@@ -112,21 +112,51 @@ pub fn resolve_authorized_space<'a>(
     }
 }
 
-pub fn resolve_inbox_file_path(
-    space: &SpaceConfig,
+fn find_in_archive_dir(
+    dir: &std::path::Path,
+    rel_prefix: &str,
     safe_name: &str,
-) -> Option<(PathBuf, &'static str)> {
+    depth: u8,
+) -> Option<(PathBuf, String)> {
+    let direct = dir.join(safe_name);
+    if direct.is_file() {
+        return Some((direct, format!("{rel_prefix}/{safe_name}")));
+    }
+    if depth == 0 {
+        return None;
+    }
+    let Ok(rd) = std::fs::read_dir(dir) else {
+        return None;
+    };
+    for entry in rd.flatten() {
+        let name_os = entry.file_name();
+        let Some(sub) = name_os.to_str() else {
+            continue;
+        };
+        if sub.starts_with('.') {
+            continue;
+        }
+        let path = entry.path();
+        if path.is_dir() {
+            if let Some(found) =
+                find_in_archive_dir(&path, &format!("{rel_prefix}/{sub}"), safe_name, depth - 1)
+            {
+                return Some(found);
+            }
+        }
+    }
+    None
+}
+
+pub fn resolve_inbox_file_path(space: &SpaceConfig, safe_name: &str) -> Option<(PathBuf, String)> {
     // Only single filenames allowed inside inbox
     if safe_name.contains('/') || !sanitize_rel_path(safe_name).is_some_and(|s| s == safe_name) {
         return None;
     }
     let pending = space.inbox_dir.join(safe_name);
     if pending.is_file() {
-        return Some((pending, "pending"));
+        return Some((pending, safe_name.to_string()));
     }
-    let archived = space.inbox_dir.join("archive").join(safe_name);
-    if archived.is_file() {
-        return Some((archived, "archived"));
-    }
-    None
+    let archive_root = space.inbox_dir.join("archive");
+    find_in_archive_dir(&archive_root, "archive", safe_name, 3)
 }

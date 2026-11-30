@@ -102,7 +102,7 @@ if [[ "$DEPLOY_BACKEND" -eq 1 ]]; then
     echo "[ERR] Missing built binary: $BIN_PATH" >&2
     exit 1
   fi
-  UPLOAD_FILES+=("$BIN_PATH")
+  UPLOAD_FILES+=("$BIN_PATH" deploy/freebsd/u_backend.rc)
 fi
 
 if [[ "$DEPLOY_NGINX" -eq 1 ]]; then
@@ -142,6 +142,8 @@ REMOTE_ENV="$(
   quote_env DEPLOY_BACKEND "$DEPLOY_BACKEND"
   quote_env INSTALL_USER "$INSTALL_USER"
   quote_env INSTALL_GROUP "$INSTALL_GROUP"
+  quote_env STATS_USER "${STATS_USER:-$INSTALL_USER}"
+  quote_env STATS_GROUP "${STATS_GROUP:-$INSTALL_GROUP}"
   quote_env NGINX_USER "$NGINX_USER"
   quote_env NGINX_CONF_DIR "$NGINX_CONF_DIR"
   quote_env NGINX_GROUP "$NGINX_GROUP"

@@ -10,14 +10,20 @@ name="u_backend"
 rcvar="u_backend_enable"
 
 load_rc_config $name
-
 : "${u_backend_enable:=NO}"
 : "${u_backend_user:=uapp}"
 : "${u_backend_root:=/var/www/u}"
+: "${u_backend_listen:=127.0.0.1:19206}"
 
-pidfile="/var/run/${name}.pid"
-procname="${u_backend_root}/bin/u-backend"
+pidfile="/var/run/${name}/${name}.pid"
 command="/usr/sbin/daemon"
-command_args="-P ${pidfile} -r -f -u ${u_backend_user} /usr/bin/env U_ROOT=${u_backend_root} ${procname}"
+procname="${u_backend_root}/bin/u-backend"
+command_args="-f -p ${pidfile} -S -T u_backend /usr/bin/env U_ROOT=${u_backend_root} ${procname} --root ${u_backend_root} --listen ${u_backend_listen}"
+start_precmd="u_backend_prestart"
+
+u_backend_prestart()
+{
+    /usr/bin/install -d -o "${u_backend_user}" -m 0755 "/var/run/${name}"
+}
 
 run_rc_command "$1"
