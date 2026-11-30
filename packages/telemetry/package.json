@@ -1,0 +1,14 @@
+{
+  "name": "@u/telemetry",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Pluggable zero-backend web visitor telemetry probe, Nginx sink snippets, and offline timeline analyzer.",
+  "exports": {
+    ".": "./src/probe.mjs",
+    "./probe": "./src/probe.mjs"
+  },
+  "scripts": {
+    "test": "node --test test/probe.test.mjs && python3 -m unittest discover -s test -p 'test_*.py'"
+  }
+}

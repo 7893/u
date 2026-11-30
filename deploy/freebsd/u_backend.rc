@@ -1,0 +1,23 @@
+#!/bin/sh
+
+# PROVIDE: u_backend
+# REQUIRE: NETWORKING
+# KEYWORD: shutdown
+
+. /etc/rc.subr
+
+name="u_backend"
+rcvar="u_backend_enable"
+
+load_rc_config $name
+
+: "${u_backend_enable:=NO}"
+: "${u_backend_user:=uapp}"
+: "${u_backend_root:=/var/www/u}"
+
+pidfile="/var/run/${name}.pid"
+procname="${u_backend_root}/bin/u-backend"
+command="/usr/sbin/daemon"
+command_args="-P ${pidfile} -r -f -u ${u_backend_user} /usr/bin/env U_ROOT=${u_backend_root} ${procname}"
+
+run_rc_command "$1"

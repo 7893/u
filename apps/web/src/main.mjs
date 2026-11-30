@@ -1,0 +1,319 @@
+import { attachEventBridge, createProbe } from "@u/telemetry";
+
+import "./style.css";
+import { abortApiRequests, fetchStatsOnly, fetchWorkspaceData } from "./lib/api.mjs";
+import {
+  derivePassKey,
+  LOGOUT_STORAGE_KEY,
+  requestAuth,
+  restoreLogoutPending,
+  saveLogoutPending,
+} from "./lib/auth.mjs";
+import { $ } from "./lib/format.mjs";
+import { appState, resetWorkspaceState, setAuthContext } from "./lib/state.mjs";
+import { emitTrack } from "./lib/telemetry.mjs";
+import { clearUppyQueueOnLock, initUploader } from "./lib/uploader.mjs";
+import { applyDownloadedCountDiffs, clearDeliveryNodeCaches, renderDeliveries, wireDeliveryControls } from "./ui/deliveries.mjs";
+import { renderReceipts } from "./ui/inbox.mjs";
+import { renderQueue, wireUploadZone } from "./ui/queue.mjs";
+import { renderSpacesBar } from "./ui/spaces_bar.mjs";
+import { closeAnyViewer } from "./viewers/index.mjs";
+import { flushPdfTelemetry, isPdfOpen, resumePdfTimer, setPdfStatsRefreshCallback } from "./viewers/pdf.mjs";
+
+const PAGE_ENTER_TS = Date.now();
+
+function mountTelemetry() {
+  try {
+    const probe = createProbe({
+      endpoint: "/u/track",
+      onBeforeLeave: (reason) => {
+        if (isPdfOpen()) flushPdfTelemetry(reason, true);
+      },
+    });
+    attachEventBridge(probe);
+    probe.startPageLifecycle({
+      getInitialDetail: () => ({
+        initial_state: appState.manifestData ? "unlocked" : "locked",
+        enter_epoch_ms: PAGE_ENTER_TS,
+      }),
+    });
+    return probe;
+  } catch (_) {
+    return null;
+  }
+}
+
+async function refreshStatsInPlace() {
+  const res = await fetchStatsOnly(appState.activeSpace);
+  if (!res) return;
+  if (res.expired) {
+    if (typeof appState.onSessionExpired === "function") {
+      appState.onSessionExpired("口令会话已过期，请重新输入口令");
+    }
+    return;
+  }
+  const previous = appState.downloadCounts;
+  appState.downloadCounts = res.downloads;
+  applyDownloadedCountDiffs(previous, res.downloads);
+
+  if (JSON.stringify(appState.inboxReceipts) !== JSON.stringify(res.receipts)) {
+    appState.inboxReceipts = res.receipts;
+    renderReceipts({ onRefreshStats: refreshStatsInPlace });
+  }
+}
+
+async function loadWorkspace() {
+  wireDeliveryControls({ onRefreshStats: refreshStatsInPlace });
+  const root = $("delivery-root");
+  if (root && !appState.manifestData) {
+    root.replaceChildren();
+    const loading = document.createElement("p");
+    loading.className = "delivery-state";
+    loading.textContent = "正在加载交付记录…";
+    root.appendChild(loading);
+  }
+  try {
+    const res = await fetchWorkspaceData(appState.activeSpace);
+    if (res.aborted) return;
+    if (res.expired) {
+      if (typeof appState.onSessionExpired === "function") {
+        appState.onSessionExpired("口令会话已过期，请重新输入口令");
+      }
+      return;
+    }
+    appState.manifestData = res.manifest;
+    appState.downloadCounts = res.downloads;
+    appState.inboxReceipts = res.receipts;
+    renderReceipts({ onRefreshStats: refreshStatsInPlace });
+    renderDeliveries({ onRefreshStats: refreshStatsInPlace });
+  } catch (_) {
+    if (root) {
+      root.replaceChildren();
+      const errEl = document.createElement("p");
+      errEl.className = "delivery-state";
+      errEl.textContent = "交付清单加载失败，请刷新页面重试";
+      root.appendChild(errEl);
+    }
+  }
+}
+
+function clearWorkspaceUI() {
+  resetWorkspaceState();
+  abortApiRequests();
+  closeAnyViewer("lock");
+  clearDeliveryNodeCaches();
+
+  const searchEl = $("delivery-search");
+  if (searchEl) searchEl.value = "";
+  const dragVeil = $("drag-veil");
+  if (dragVeil) dragVeil.hidden = true;
+  const rcpt = $("receipt-root");
+  if (rcpt) {
+    rcpt.hidden = true;
+    rcpt.replaceChildren();
+  }
+  const root = $("delivery-root");
+  if (root) root.replaceChildren();
+  renderSpacesBar();
+}
+
+async function boot() {
+  mountTelemetry();
+  setPdfStatsRefreshCallback(refreshStatsInPlace);
+
+  const viewGate = $("view-gate");
+  const viewWs = $("view-ws");
+  const gateForm = $("gate-form");
+  const capsuleBar = $("capsule-bar");
+  const pwdInput = $("pwd-input");
+  const gateErr = $("gate-err");
+  const btnUnlock = $("btn-unlock");
+  const unlockLabel = $("unlock-label");
+  const btnLock = $("btn-lock");
+  const btnRetryLogout = $("btn-retry-logout");
+  let logoutPending = false;
+  let logoutInFlight = false;
+  let authAttempts = 0;
+
+  function showGateMessage(message) {
+    gateErr.textContent = message;
+    gateErr.hidden = !message;
+  }
+
+  function updateLogoutControls(message) {
+    pwdInput.disabled = logoutPending;
+    btnUnlock.disabled = logoutPending;
+    btnRetryLogout.hidden = !logoutPending || logoutInFlight;
+    showGateMessage(message);
+  }
+
+  async function finishLogout() {
+    if (logoutInFlight) return;
+    logoutInFlight = true;
+    updateLogoutControls("正在退出…");
+    let confirmed = false;
+    try {
+      const res = await requestAuth("/u/logout", { method: "POST" });
+      confirmed = res.status === 204 || res.ok;
+    } catch (_) {
+    } finally {
+      logoutInFlight = false;
+    }
+    if (confirmed) saveLogoutPending(false);
+    updateLogoutControls(confirmed ? "" : "退出尚未确认，请重试。");
+    if (!confirmed) btnRetryLogout.focus();
+    else if (window.innerWidth >= 760) pwdInput.focus();
+  }
+
+  function handleSpaceSwitch() {
+    appState.manifestData = null;
+    appState.inboxReceipts = [];
+    appState.downloadCounts = {};
+    closeAnyViewer("lock");
+    loadWorkspace();
+  }
+
+  function showUnlocked() {
+    gateErr.hidden = true;
+    viewGate.hidden = true;
+    viewWs.hidden = false;
+    renderSpacesBar(handleSpaceSwitch);
+    const uppy = initUploader({
+      renderQueue: (u) => renderQueue(u, refreshStatsInPlace),
+      onRefreshStats: refreshStatsInPlace,
+    });
+    wireUploadZone(uppy, refreshStatsInPlace);
+    renderQueue(uppy, refreshStatsInPlace);
+    loadWorkspace();
+  }
+
+  function showLocked() {
+    clearWorkspaceUI();
+    viewWs.hidden = true;
+    viewGate.hidden = false;
+    pwdInput.value = "";
+    if (!logoutPending && window.innerWidth >= 760) pwdInput.focus();
+  }
+
+  appState.onSessionExpired = (msg) => {
+    const wasUnlocked = !viewWs.hidden;
+    if (wasUnlocked) {
+      clearUppyQueueOnLock((u) => renderQueue(u, refreshStatsInPlace));
+      showLocked();
+    }
+    if (msg && gateErr) {
+      gateErr.textContent = msg;
+      gateErr.hidden = false;
+    }
+  };
+
+  function triggerShake() {
+    if (!capsuleBar) return;
+    capsuleBar.classList.remove("is-shake");
+    void capsuleBar.offsetWidth;
+    capsuleBar.classList.add("is-shake");
+  }
+
+  logoutPending = restoreLogoutPending();
+  showLocked();
+  if (logoutPending) {
+    updateLogoutControls("上次退出尚未确认，请重试。");
+  } else {
+    btnUnlock.disabled = true;
+    try {
+      const res = await requestAuth("/u/auth", { method: "GET" });
+      if (res.ok && !restoreLogoutPending()) {
+        const ctx = await res.json().catch(() => null);
+        if (ctx) setAuthContext(ctx);
+        showUnlocked();
+      } else if (res.status === 429) {
+        showGateMessage("验证请求过于频繁，请稍后再试。");
+      } else if (res.status !== 401 && res.status !== 403) {
+        showGateMessage("暂时无法验证会话，请稍后重试。");
+      }
+    } catch (_) {
+      showGateMessage("暂时无法连接服务器，请稍后重试。");
+    } finally {
+      logoutPending = restoreLogoutPending();
+      if (logoutPending) updateLogoutControls("退出尚未确认，请重试。");
+      else btnUnlock.disabled = false;
+    }
+  }
+
+  gateForm.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    if (logoutPending || btnUnlock.disabled) return;
+    const pwd = pwdInput.value.trim();
+    if (!pwd) {
+      showGateMessage("请输入访问口令");
+      triggerShake();
+      return;
+    }
+    authAttempts += 1;
+    btnUnlock.disabled = true;
+    unlockLabel.textContent = "验证中";
+    gateErr.hidden = true;
+
+    const attemptEpoch = appState.authEpoch;
+    try {
+      const key = await derivePassKey(pwd);
+      const res = await requestAuth("/u/auth", {
+        method: "POST",
+        headers: { "X-Pass-Key": key },
+      });
+      if (logoutPending || attemptEpoch !== appState.authEpoch) return;
+      if (res.ok) {
+        const ctx = await res.json().catch(() => null);
+        if (ctx) setAuthContext(ctx);
+        emitTrack("auth_ok", { attempt: authAttempts, role: appState.role, space: appState.activeSpace });
+        showUnlocked();
+      } else if (res.status === 429) {
+        emitTrack("auth_rate_limited", { attempt: authAttempts, input_len: pwd.length });
+        showGateMessage("尝试过于频繁，请稍后再试");
+        triggerShake();
+      } else if (res.status === 401 || res.status === 403) {
+        emitTrack("auth_fail", { attempt: authAttempts, input_len: pwd.length });
+        showGateMessage("口令不正确，请核对后重试");
+        triggerShake();
+        pwdInput.select();
+      } else {
+        showGateMessage("验证服务暂不可用，请稍后重试。");
+      }
+    } catch (_) {
+      if (!logoutPending && attemptEpoch === appState.authEpoch) showGateMessage("网络连接异常，请稍后重试。");
+    } finally {
+      btnUnlock.disabled = logoutPending;
+      unlockLabel.textContent = "开启";
+    }
+  });
+
+  btnLock.addEventListener("click", () => {
+    saveLogoutPending(true);
+    showLocked();
+    emitTrack("lock", {});
+    clearUppyQueueOnLock((u) => renderQueue(u, refreshStatsInPlace));
+    finishLogout();
+  });
+  btnRetryLogout.addEventListener("click", finishLogout);
+
+  window.addEventListener("storage", (event) => {
+    if (event.key !== LOGOUT_STORAGE_KEY) return;
+    const pending = event.newValue === "1" || restoreLogoutPending();
+    if (logoutInFlight || logoutPending === pending) return;
+    logoutPending = pending;
+    if (pending) {
+      showLocked();
+      clearUppyQueueOnLock((u) => renderQueue(u, refreshStatsInPlace));
+    }
+    updateLogoutControls(pending ? "退出尚未确认，请重试。" : "");
+  });
+
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "visible") {
+      resumePdfTimer();
+      refreshStatsInPlace();
+    }
+  });
+}
+
+boot();

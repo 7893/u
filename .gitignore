@@ -2,9 +2,10 @@ node_modules/
 dist/
 *.gz
 .DS_Store
-__pycache__/
+**/__pycache__/
 *.pyc
 deploy.env
-web/manifest.json
+apps/web/manifest.json
 private/
-server-rs/target/
+apps/server/target/
+target/

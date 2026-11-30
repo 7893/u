@@ -1,0 +1,571 @@
+use std::collections::HashMap;
+use std::net::SocketAddr;
+use std::sync::{Arc, Mutex};
+
+use axum::body::Body;
+use axum::extract::{DefaultBodyLimit, Path, Query, State};
+use axum::http::header::{CONTENT_LENGTH, COOKIE, RANGE, SET_COOKIE};
+use axum::http::{HeaderMap, HeaderValue, Method, Request, StatusCode};
+use axum::response::{IntoResponse, Json, Response};
+use axum::routing::{delete, get, post, put};
+use axum::Router;
+use chrono::Utc;
+use futures_util::StreamExt;
+use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
+use tokio::fs;
+use tokio::io::AsyncWriteExt;
+
+use crate::auth::{
+    authenticate_passkey, build_clear_cookie, build_session_cookie, extract_cookie, now_unix,
+    sign_session, verify_session_token, Role, SessionClaims,
+};
+use crate::config::{bytes_to_hex, Config, PublicSpaceSummary};
+use crate::db::{Db, InboxReceipt};
+use crate::spaces::{
+    resolve_authorized_space, resolve_inbox_file_path, sanitize_rel_path, sanitize_upload_filename,
+    SpaceAccessError,
+};
+
+pub struct AppState {
+    pub config: Config,
+    pub db: Db,
+    pub dl_debounce: Mutex<HashMap<(String, String), i64>>,
+    pub seq: Mutex<u64>,
+}
+
+#[derive(Deserialize)]
+pub struct SpaceQuery {
+    pub space: Option<String>,
+}
+
+#[derive(Serialize)]
+struct AuthResponse {
+    role: String,
+    space: String,
+    spaces: Vec<PublicSpaceSummary>,
+}
+
+#[derive(Serialize)]
+struct StatsResponse {
+    total_downloads: i64,
+    downloads: HashMap<String, i64>,
+    receipts: Vec<InboxReceipt>,
+    space: String,
+    role: String,
+}
+
+#[derive(Serialize)]
+struct UploadResponse {
+    ok: bool,
+    space: String,
+    stored_name: String,
+    name: String,
+    bytes: u64,
+    sha256: String,
+}
+
+fn empty_status(status: StatusCode) -> Response {
+    (status, "").into_response()
+}
+
+fn map_space_err(err: SpaceAccessError) -> Response {
+    match err {
+        SpaceAccessError::Forbidden => empty_status(StatusCode::FORBIDDEN),
+        SpaceAccessError::NotFound => empty_status(StatusCode::NOT_FOUND),
+    }
+}
+
+fn authenticate_request(
+    state: &AppState,
+    headers: &HeaderMap,
+) -> Result<SessionClaims, StatusCode> {
+    let cookie_hdr = headers
+        .get(COOKIE)
+        .and_then(|v| v.to_str().ok())
+        .ok_or(StatusCode::UNAUTHORIZED)?;
+    let token = extract_cookie(cookie_hdr, "u_key").ok_or(StatusCode::UNAUTHORIZED)?;
+    verify_session_token(&state.config.session_secret, token, now_unix())
+        .ok_or(StatusCode::UNAUTHORIZED)
+}
+
+fn accessible_spaces(config: &Config, session: &SessionClaims) -> Vec<PublicSpaceSummary> {
+    match session.role {
+        Role::Admin => config
+            .spaces
+            .iter()
+            .map(|s| PublicSpaceSummary {
+                id: s.id.clone(),
+                label: s.label.clone(),
+            })
+            .collect(),
+        Role::Friend => config
+            .space_by_id(&session.space_id)
+            .map(|s| {
+                vec![PublicSpaceSummary {
+                    id: s.id.clone(),
+                    label: s.label.clone(),
+                }]
+            })
+            .unwrap_or_default(),
+    }
+}
+
+fn should_count_download(state: &AppState, headers: &HeaderMap, key: (String, String)) -> bool {
+    if let Some(range) = headers.get(RANGE).and_then(|v| v.to_str().ok()) {
+        let lower = range.trim().to_ascii_lowercase();
+        if !lower.starts_with("bytes=0-") {
+            return false;
+        }
+    }
+    let now = now_unix();
+    let Ok(mut map) = state.dl_debounce.lock() else {
+        return true;
+    };
+    if let Some(&prev) = map.get(&key) {
+        if now - prev < 30 {
+            return false;
+        }
+    }
+    if map.len() > 2048 {
+        map.retain(|_, &mut ts| now - ts < 60);
+    }
+    map.insert(key, now);
+    true
+}
+
+fn accel_response(internal_uri: &str) -> Response {
+    let Ok(hdr) = HeaderValue::from_str(internal_uri) else {
+        return empty_status(StatusCode::BAD_REQUEST);
+    };
+    let mut resp = Response::new(Body::empty());
+    *resp.status_mut() = StatusCode::OK;
+    resp.headers_mut().insert("X-Accel-Redirect", hdr);
+    resp
+}
+
+pub fn build_router(state: Arc<AppState>) -> Router {
+    let upload_route = Router::new()
+        .route("/u/put/{filename}", put(handle_put))
+        .layer(DefaultBodyLimit::disable());
+
+    Router::new()
+        .route("/u/health", get(handle_health))
+        .route("/u/auth", get(handle_auth_get).post(handle_auth_post))
+        .route("/u/logout", post(handle_logout))
+        .route("/u/spaces", get(handle_spaces))
+        .route("/u/manifest.json", get(handle_manifest))
+        .route("/u/stats.json", get(handle_stats))
+        .route("/u/files/{*path}", get(handle_file_download))
+        .route("/u/view/{*path}", get(handle_file_view))
+        .route("/u/inbox/files/{*path}", get(handle_inbox_download))
+        .route("/u/inbox/view/{*path}", get(handle_inbox_view))
+        .route(
+            "/u/admin/inbox/{space}/{name}",
+            delete(handle_admin_delete_inbox),
+        )
+        .merge(upload_route)
+        .layer(DefaultBodyLimit::max(64 * 1024))
+        .with_state(state)
+}
+
+async fn handle_health() -> &'static str {
+    "ok\n"
+}
+
+async fn handle_auth_get(State(state): State<Arc<AppState>>, headers: HeaderMap) -> Response {
+    let session = match authenticate_request(&state, &headers) {
+        Ok(s) => s,
+        Err(st) => return empty_status(st),
+    };
+    let active_space = match session.role {
+        Role::Admin => state.config.default_space.clone(),
+        Role::Friend => session.space_id.clone(),
+    };
+    let body = AuthResponse {
+        role: session.role.as_str().to_string(),
+        space: active_space,
+        spaces: accessible_spaces(&state.config, &session),
+    };
+    (StatusCode::OK, Json(body)).into_response()
+}
+
+async fn handle_auth_post(State(state): State<Arc<AppState>>, headers: HeaderMap) -> Response {
+    let pass_key = headers
+        .get("X-Pass-Key")
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or("");
+    let Some((space_id, role)) = authenticate_passkey(&state.config, pass_key) else {
+        return empty_status(StatusCode::UNAUTHORIZED);
+    };
+    let exp = now_unix() + state.config.session_ttl_secs;
+    let claims = SessionClaims {
+        space_id: space_id.clone(),
+        role,
+        exp,
+    };
+    let token = sign_session(&state.config.session_secret, &claims);
+    let cookie = build_session_cookie(&token, state.config.session_ttl_secs);
+    let body = AuthResponse {
+        role: role.as_str().to_string(),
+        space: space_id,
+        spaces: accessible_spaces(&state.config, &claims),
+    };
+    let mut resp = (StatusCode::OK, Json(body)).into_response();
+    if let Ok(hdr) = HeaderValue::from_str(&cookie) {
+        resp.headers_mut().insert(SET_COOKIE, hdr);
+    }
+    resp
+}
+
+async fn handle_logout() -> Response {
+    let mut resp = StatusCode::NO_CONTENT.into_response();
+    if let Ok(hdr) = HeaderValue::from_str(&build_clear_cookie()) {
+        resp.headers_mut().insert(SET_COOKIE, hdr);
+    }
+    resp
+}
+
+async fn handle_spaces(State(state): State<Arc<AppState>>, headers: HeaderMap) -> Response {
+    let session = match authenticate_request(&state, &headers) {
+        Ok(s) => s,
+        Err(st) => return empty_status(st),
+    };
+    let active_space = match session.role {
+        Role::Admin => state.config.default_space.clone(),
+        Role::Friend => session.space_id.clone(),
+    };
+    Json(AuthResponse {
+        role: session.role.as_str().to_string(),
+        space: active_space,
+        spaces: accessible_spaces(&state.config, &session),
+    })
+    .into_response()
+}
+
+async fn handle_manifest(
+    State(state): State<Arc<AppState>>,
+    headers: HeaderMap,
+    Query(query): Query<SpaceQuery>,
+) -> Response {
+    let session = match authenticate_request(&state, &headers) {
+        Ok(s) => s,
+        Err(st) => return empty_status(st),
+    };
+    let space = match resolve_authorized_space(&state.config, &session, query.space.as_deref()) {
+        Ok(s) => s,
+        Err(err) => return map_space_err(err),
+    };
+    let content = match fs::read(&space.manifest_path).await {
+        Ok(bytes) => bytes,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+            br#"{"version":1,"updated_at":"","batches":[],"references":[]}"#.to_vec()
+        }
+        Err(_) => return empty_status(StatusCode::INTERNAL_SERVER_ERROR),
+    };
+    (
+        StatusCode::OK,
+        [("content-type", "application/json; charset=utf-8")],
+        content,
+    )
+        .into_response()
+}
+
+async fn handle_stats(
+    State(state): State<Arc<AppState>>,
+    headers: HeaderMap,
+    Query(query): Query<SpaceQuery>,
+) -> Response {
+    let session = match authenticate_request(&state, &headers) {
+        Ok(s) => s,
+        Err(st) => return empty_status(st),
+    };
+    let space = match resolve_authorized_space(&state.config, &session, query.space.as_deref()) {
+        Ok(s) => s,
+        Err(err) => return map_space_err(err),
+    };
+    let _ = state.db.sync_space_inbox(&space.id, &space.inbox_dir);
+    let Ok(summary) = state.db.get_space_stats(&space.id) else {
+        return empty_status(StatusCode::INTERNAL_SERVER_ERROR);
+    };
+    Json(StatsResponse {
+        total_downloads: summary.total_downloads,
+        downloads: summary.downloads,
+        receipts: summary.receipts,
+        space: space.id.clone(),
+        role: session.role.as_str().to_string(),
+    })
+    .into_response()
+}
+
+async fn handle_put(
+    State(state): State<Arc<AppState>>,
+    Path(raw_filename): Path<String>,
+    Query(query): Query<SpaceQuery>,
+    req: Request<Body>,
+) -> Response {
+    let session = match authenticate_request(&state, req.headers()) {
+        Ok(s) => s,
+        Err(st) => return empty_status(st),
+    };
+    let space = match resolve_authorized_space(&state.config, &session, query.space.as_deref()) {
+        Ok(s) => s,
+        Err(err) => return map_space_err(err),
+    };
+    let Some(safe_name) = sanitize_upload_filename(&raw_filename) else {
+        return empty_status(StatusCode::BAD_REQUEST);
+    };
+    if let Some(len_hdr) = req.headers().get(CONTENT_LENGTH) {
+        let Ok(len_str) = len_hdr.to_str() else {
+            return empty_status(StatusCode::BAD_REQUEST);
+        };
+        let Ok(declared) = len_str.trim().parse::<u64>() else {
+            return empty_status(StatusCode::BAD_REQUEST);
+        };
+        if declared > state.config.max_upload_bytes {
+            return empty_status(StatusCode::PAYLOAD_TOO_LARGE);
+        }
+    }
+
+    let tmp_dir = space.inbox_dir.join(".tmp");
+    if fs::create_dir_all(&tmp_dir).await.is_err() {
+        return empty_status(StatusCode::INTERNAL_SERVER_ERROR);
+    }
+
+    let now_dt = Utc::now();
+    let stamp = now_dt.format("%Y%m%d_%H%M%S").to_string();
+    let seq = {
+        let mut g = state.seq.lock().unwrap_or_else(|e| e.into_inner());
+        *g += 1;
+        *g
+    };
+    let rand_hex = format!(
+        "{:06x}",
+        (now_dt.timestamp_subsec_micros() ^ (seq as u32)) & 0xff_ffff
+    );
+    let stored_name = format!("{stamp}_{rand_hex}_{safe_name}");
+    let tmp_path = tmp_dir.join(format!("upload_{}_{}", std::process::id(), seq));
+    let final_path = space.inbox_dir.join(&stored_name);
+
+    let mut file = match fs::File::create(&tmp_path).await {
+        Ok(f) => f,
+        Err(_) => return empty_status(StatusCode::INTERNAL_SERVER_ERROR),
+    };
+
+    let mut stream = req.into_body().into_data_stream();
+    let mut written: u64 = 0;
+    let mut hasher = Sha256::new();
+
+    while let Some(chunk_res) = stream.next().await {
+        let Ok(chunk) = chunk_res else {
+            let _ = fs::remove_file(&tmp_path).await;
+            return empty_status(StatusCode::BAD_REQUEST);
+        };
+        written = written.saturating_add(chunk.len() as u64);
+        if written > state.config.max_upload_bytes {
+            let _ = fs::remove_file(&tmp_path).await;
+            return empty_status(StatusCode::PAYLOAD_TOO_LARGE);
+        }
+        hasher.update(&chunk);
+        if file.write_all(&chunk).await.is_err() {
+            let _ = fs::remove_file(&tmp_path).await;
+            return empty_status(StatusCode::INTERNAL_SERVER_ERROR);
+        }
+    }
+
+    if file.flush().await.is_err() || file.sync_all().await.is_err() {
+        let _ = fs::remove_file(&tmp_path).await;
+        return empty_status(StatusCode::INTERNAL_SERVER_ERROR);
+    }
+    drop(file);
+
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let _ = fs::set_permissions(&tmp_path, std::fs::Permissions::from_mode(0o640)).await;
+    }
+
+    if fs::rename(&tmp_path, &final_path).await.is_err() {
+        let _ = fs::remove_file(&tmp_path).await;
+        return empty_status(StatusCode::INTERNAL_SERVER_ERROR);
+    }
+
+    let sha256 = bytes_to_hex(&hasher.finalize());
+    let _ = state.db.insert_inbox_item(
+        &space.id,
+        &stored_name,
+        &safe_name,
+        written,
+        &sha256,
+        now_dt.timestamp(),
+    );
+
+    (
+        StatusCode::CREATED,
+        Json(UploadResponse {
+            ok: true,
+            space: space.id.clone(),
+            stored_name,
+            name: safe_name,
+            bytes: written,
+            sha256,
+        }),
+    )
+        .into_response()
+}
+
+async fn handle_file_download(
+    State(state): State<Arc<AppState>>,
+    method: Method,
+    headers: HeaderMap,
+    Path(raw_path): Path<String>,
+    Query(query): Query<SpaceQuery>,
+) -> Response {
+    let session = match authenticate_request(&state, &headers) {
+        Ok(s) => s,
+        Err(st) => return empty_status(st),
+    };
+    let space = match resolve_authorized_space(&state.config, &session, query.space.as_deref()) {
+        Ok(s) => s,
+        Err(err) => return map_space_err(err),
+    };
+    let Some(rel) = sanitize_rel_path(&raw_path) else {
+        return empty_status(StatusCode::NOT_FOUND);
+    };
+    let disk_path = space.deliverables_dir.join(&rel);
+    if !disk_path.is_file() {
+        return empty_status(StatusCode::NOT_FOUND);
+    }
+    if method == Method::GET {
+        let client_ip = headers
+            .get("X-Real-IP")
+            .and_then(|v| v.to_str().ok())
+            .unwrap_or("-")
+            .to_string();
+        if should_count_download(&state, &headers, (client_ip, format!("{}:{rel}", space.id))) {
+            let _ = state.db.record_download(&space.id, &rel);
+        }
+    }
+    accel_response(&format!("{}/{}", space.internal_files_prefix, rel))
+}
+
+async fn handle_file_view(
+    State(state): State<Arc<AppState>>,
+    headers: HeaderMap,
+    Path(raw_path): Path<String>,
+    Query(query): Query<SpaceQuery>,
+) -> Response {
+    let session = match authenticate_request(&state, &headers) {
+        Ok(s) => s,
+        Err(st) => return empty_status(st),
+    };
+    let space = match resolve_authorized_space(&state.config, &session, query.space.as_deref()) {
+        Ok(s) => s,
+        Err(err) => return map_space_err(err),
+    };
+    let Some(rel) = sanitize_rel_path(&raw_path) else {
+        return empty_status(StatusCode::NOT_FOUND);
+    };
+    if !space.deliverables_dir.join(&rel).is_file() {
+        return empty_status(StatusCode::NOT_FOUND);
+    }
+    accel_response(&format!("{}/{}", space.internal_view_prefix, rel))
+}
+
+async fn handle_inbox_download(
+    State(state): State<Arc<AppState>>,
+    method: Method,
+    headers: HeaderMap,
+    Path(raw_name): Path<String>,
+    Query(query): Query<SpaceQuery>,
+) -> Response {
+    let session = match authenticate_request(&state, &headers) {
+        Ok(s) => s,
+        Err(st) => return empty_status(st),
+    };
+    let space = match resolve_authorized_space(&state.config, &session, query.space.as_deref()) {
+        Ok(s) => s,
+        Err(err) => return map_space_err(err),
+    };
+    let Some((_disk, status)) = resolve_inbox_file_path(space, &raw_name) else {
+        return empty_status(StatusCode::NOT_FOUND);
+    };
+    let subrel = if status == "archived" {
+        format!("archive/{raw_name}")
+    } else {
+        raw_name.clone()
+    };
+    if method == Method::GET {
+        let client_ip = headers
+            .get("X-Real-IP")
+            .and_then(|v| v.to_str().ok())
+            .unwrap_or("-")
+            .to_string();
+        let rel_key = format!("inbox/{raw_name}");
+        if should_count_download(
+            &state,
+            &headers,
+            (client_ip, format!("{}:{rel_key}", space.id)),
+        ) {
+            let _ = state.db.record_download(&space.id, &rel_key);
+        }
+    }
+    accel_response(&format!("{}/{}", space.internal_inbox_files_prefix, subrel))
+}
+
+async fn handle_inbox_view(
+    State(state): State<Arc<AppState>>,
+    headers: HeaderMap,
+    Path(raw_name): Path<String>,
+    Query(query): Query<SpaceQuery>,
+) -> Response {
+    let session = match authenticate_request(&state, &headers) {
+        Ok(s) => s,
+        Err(st) => return empty_status(st),
+    };
+    let space = match resolve_authorized_space(&state.config, &session, query.space.as_deref()) {
+        Ok(s) => s,
+        Err(err) => return map_space_err(err),
+    };
+    let Some((_disk, status)) = resolve_inbox_file_path(space, &raw_name) else {
+        return empty_status(StatusCode::NOT_FOUND);
+    };
+    let subrel = if status == "archived" {
+        format!("archive/{raw_name}")
+    } else {
+        raw_name
+    };
+    accel_response(&format!("{}/{}", space.internal_inbox_view_prefix, subrel))
+}
+
+async fn handle_admin_delete_inbox(
+    State(state): State<Arc<AppState>>,
+    headers: HeaderMap,
+    Path((space_id, raw_name)): Path<(String, String)>,
+) -> Response {
+    let session = match authenticate_request(&state, &headers) {
+        Ok(s) => s,
+        Err(st) => return empty_status(st),
+    };
+    if session.role != Role::Admin {
+        return empty_status(StatusCode::FORBIDDEN);
+    }
+    let Some(space) = state.config.space_by_id(&space_id) else {
+        return empty_status(StatusCode::NOT_FOUND);
+    };
+    let Some((disk_path, _status)) = resolve_inbox_file_path(space, &raw_name) else {
+        return empty_status(StatusCode::NOT_FOUND);
+    };
+    if fs::remove_file(&disk_path).await.is_err() {
+        return empty_status(StatusCode::INTERNAL_SERVER_ERROR);
+    }
+    let _ = state.db.delete_inbox_item(&space.id, &raw_name);
+    StatusCode::NO_CONTENT.into_response()
+}
+
+pub fn run_server_addr(config: &Config) -> SocketAddr {
+    config
+        .bind_addr
+        .parse()
+        .expect("U_BACKEND_BIND must be valid host:port")
+}
