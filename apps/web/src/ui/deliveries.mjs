@@ -192,6 +192,8 @@ export function renderDeliveries({ onRefreshStats } = {}) {
   updateTabCounts();
 
   if (!appState.manifestData) {
+    const toolbarEl = $("tray-toolbar");
+    if (toolbarEl) toolbarEl.hidden = true;
     root.replaceChildren();
     const p = document.createElement("p");
     p.className = "delivery-state";
