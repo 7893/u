@@ -17,25 +17,32 @@ fi
 : "${STATS_GROUP:=$INSTALL_GROUP}"
 : "${NGINX_CONF_DIR:=/etc/nginx}"
 : "${NGINX_GROUP:=root}"
+: "${NGINX_LAYOUT:=classic}"
+: "${U_BACKEND_ADDR:=127.0.0.1:19206}"
+: "${ENABLE_H3:=0}"
 : "${U_PYTHON:=python3}"
 : "${REQUIRE_LEGACY_MAP:=0}"
+: "${RUST_TARGET:=x86_64-unknown-freebsd}"
 DEPLOY_NGINX=0
 DEPLOY_STATS=0
 DEPLOY_PDFJS=0
+DEPLOY_BACKEND=0
 
 for arg in "$@"; do
   case "$arg" in
-    --nginx) DEPLOY_NGINX=1 ;;
-    --stats) DEPLOY_STATS=1 ;;
-    --pdfjs) DEPLOY_PDFJS=1 ;;
-    --all)   DEPLOY_NGINX=1; DEPLOY_STATS=1; DEPLOY_PDFJS=1 ;;
+    --nginx)   DEPLOY_NGINX=1 ;;
+    --stats)   DEPLOY_STATS=1 ;;
+    --pdfjs)   DEPLOY_PDFJS=1 ;;
+    --backend) DEPLOY_BACKEND=1 ;;
+    --all)     DEPLOY_NGINX=1; DEPLOY_STATS=1; DEPLOY_PDFJS=1; DEPLOY_BACKEND=1 ;;
     -h|--help)
-      echo "Usage: $0 [--stats] [--nginx] [--pdfjs] [--all]"
+      echo "Usage: $0 [--stats] [--nginx] [--pdfjs] [--backend] [--all]"
       echo "  (default)  Build web/ and deploy index.html, app.js, app.css (+ .gz)"
       echo "  --stats    Also deploy server/stats.py"
-      echo "  --nginx    Also render and deploy the two /u nginx configs"
+      echo "  --nginx    Also render and deploy /u nginx configs"
       echo "  --pdfjs    Also deploy the PDF.js runtime"
-      echo "  --all      Deploy frontend + pdfjs + stats.py + nginx"
+      echo "  --backend  Cross-compile server-rs for $RUST_TARGET and deploy u-backend"
+      echo "  --all      Deploy frontend + pdfjs + stats.py + backend + nginx"
       exit 0
       ;;
     *) echo "Unknown arg: $arg" >&2; exit 1 ;;
@@ -80,8 +87,26 @@ fi
 if [[ "$DEPLOY_STATS" -eq 1 ]]; then
   UPLOAD_FILES+=(server/stats.py)
 fi
+if [[ "$DEPLOY_BACKEND" -eq 1 ]]; then
+  echo "      Building Rust u-backend for $RUST_TARGET..."
+  (cd "$ROOT_DIR/server-rs" && PATH="$HOME/.cargo/bin:$PATH" cargo build --release --target "$RUST_TARGET")
+  BIN_PATH="$ROOT_DIR/server-rs/target/$RUST_TARGET/release/u-backend"
+  if [[ ! -f "$BIN_PATH" ]]; then
+    echo "[ERR] Missing built binary: $BIN_PATH" >&2
+    exit 1
+  fi
+  UPLOAD_FILES+=("$BIN_PATH")
+fi
 if [[ "$DEPLOY_NGINX" -eq 1 ]]; then
-  UPLOAD_FILES+=(server/nginx/u_http.conf server/nginx/u_locations.conf)
+  if [[ "$NGINX_LAYOUT" == "sites-rs" ]]; then
+    tar -C "$ROOT_DIR/server/nginx/sites-rs" -cf "$LOCAL_TMP/nginx-sites-rs.tar" .
+    UPLOAD_FILES+=("$LOCAL_TMP/nginx-sites-rs.tar")
+  elif [[ "$NGINX_LAYOUT" == "classic" ]]; then
+    UPLOAD_FILES+=(server/nginx/u_http.conf server/nginx/u_locations.conf)
+  else
+    echo "[ERR] Unknown NGINX_LAYOUT: $NGINX_LAYOUT (expected classic or sites-rs)" >&2
+    exit 1
+  fi
 fi
 UPLOAD_FILES+=(scripts/install-release)
 
@@ -112,12 +137,16 @@ REMOTE_ENV="$(
   quote_env DEPLOY_STATS "$DEPLOY_STATS"
   quote_env DEPLOY_NGINX "$DEPLOY_NGINX"
   quote_env DEPLOY_PDFJS "$DEPLOY_PDFJS"
+  quote_env DEPLOY_BACKEND "$DEPLOY_BACKEND"
   quote_env INSTALL_USER "$INSTALL_USER"
   quote_env INSTALL_GROUP "$INSTALL_GROUP"
   quote_env STATS_USER "$STATS_USER"
   quote_env STATS_GROUP "$STATS_GROUP"
   quote_env NGINX_CONF_DIR "$NGINX_CONF_DIR"
   quote_env NGINX_GROUP "$NGINX_GROUP"
+  quote_env NGINX_LAYOUT "$NGINX_LAYOUT"
+  quote_env U_BACKEND_ADDR "$U_BACKEND_ADDR"
+  quote_env ENABLE_H3 "$ENABLE_H3"
   quote_env U_PYTHON "$U_PYTHON"
   quote_env REQUIRE_LEGACY_MAP "$REQUIRE_LEGACY_MAP"
 )"

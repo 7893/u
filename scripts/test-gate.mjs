@@ -126,6 +126,27 @@ test("nginx accepts only the passphrase digest and is self-contained", async () 
     altSvc: 'h3=":443"; ma=86400',
   });
   assert.equal(locationsWithH3.includes(`add_header Alt-Svc 'h3=":443"; ma=86400' always;`), true);
+
+  for (const rel of [
+    "server/nginx/sites-rs/u.http.conf",
+    "server/nginx/sites-rs/u.conf",
+    "server/nginx/sites-rs/u.port80.conf",
+    "server/nginx/sites-rs/snippets/u_api_headers.inc",
+    "server/nginx/sites-rs/snippets/u_error_pages.inc",
+    "server/nginx/sites-rs/snippets/u_req_log.inc",
+  ]) {
+    const raw = await readFile(join(root, rel), "utf8");
+    const rendered = render(
+      raw
+        .replaceAll("__U_BACKEND_ADDR__", "127.0.0.1:19206")
+        .replaceAll("__NGINX_CONF_DIR__", "/usr/local/etc/nginx"),
+      digest,
+      "https://files.example",
+      "/srv/u",
+      { trackPort: "19999", altSvc: 'h3=":443"; ma=86400' },
+    );
+    assert.equal(/__(?:U|PUBLIC|NGINX)_[A-Z0-9_]+__/.test(rendered), false, `unreplaced token in ${rel}`);
+  }
 });
 
 test("the built page contains the configured gate prefix and optional custom fonts", async () => {
