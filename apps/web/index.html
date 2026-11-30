@@ -10,7 +10,7 @@
 <meta name="tdm-reservation" content="1">
 <meta name="theme-color" content="#eef4ff" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#060a12" media="(prefers-color-scheme: dark)">
-<title>文件传阅</title>
+<title>共享空间</title>
 <link rel="icon" href="data:,">
 <!-- U_FONT_PRELOAD -->
 <link rel="stylesheet" href="/u/app.css">
@@ -52,7 +52,7 @@
     </div>
 
     <h1 id="gate-heading" class="portal-title">输入口令开启</h1>
-    <p class="portal-sub">凭口令取阅共享文档，或向服务器批量投递文件</p>
+    <p class="portal-sub">凭口令浏览共享内容，或向空间上传文件</p>
 
     <form id="gate-form" class="capsule-form" autocomplete="off">
       <div id="capsule-bar" class="capsule-bar">
@@ -83,7 +83,7 @@
     <header class="dock">
       <div class="dock-status">
         <span class="pulse-dot" aria-hidden="true"></span>
-        <span class="dock-brand">文件传阅舱</span>
+        <span id="dock-brand" class="dock-brand">共享空间</span>
         <span class="dock-sep" aria-hidden="true">·</span>
         <span class="dock-cap">1 GB / 件</span>
       </div>
@@ -180,26 +180,26 @@
         <div id="receipt-root" class="receipt-root" hidden></div>
       </div>
 
-      <!-- Lower Zone: Dynamic Delivery & History Center -->
+      <!-- Lower Zone: Shared Library & History -->
       <div class="tray-zone">
-        <div class="tray-toolbar">
-          <div id="delivery-tabs" class="tray-tabs" role="group" aria-label="交付分类">
+        <div id="tray-toolbar" class="tray-toolbar">
+          <div id="delivery-tabs" class="tray-tabs" role="group" aria-label="内容分类">
             <button type="button" class="tray-tab is-active" data-tab="all" aria-pressed="true">全部</button>
-            <button type="button" class="tray-tab" data-tab="latest" aria-pressed="false">最新交付</button>
-            <button type="button" class="tray-tab" data-tab="archive" aria-pressed="false">历史归档</button>
-            <button type="button" class="tray-tab" data-tab="reference" aria-pressed="false">参考资料</button>
+            <button type="button" class="tray-tab" data-tab="latest" aria-pressed="false">最新共享</button>
+            <button type="button" class="tray-tab" data-tab="archive" aria-pressed="false">往期内容</button>
+            <button type="button" class="tray-tab" data-tab="reference" aria-pressed="false">常用资料</button>
           </div>
           <div class="tray-search-wrap">
             <svg class="tray-search-ico" viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <circle cx="7.2" cy="7.2" r="4.6"/>
               <path d="m10.7 10.7 3 3"/>
             </svg>
-            <input id="delivery-search" class="tray-search" type="search" placeholder="筛选文件名、批次或语种…" aria-label="筛选共享文件" autocomplete="off">
+            <input id="delivery-search" class="tray-search" type="search" placeholder="搜索文件名、分组或备注…" aria-label="筛选共享文件" autocomplete="off">
           </div>
         </div>
 
         <div id="delivery-root" class="delivery-root" aria-live="polite">
-          <p class="delivery-state">解锁后加载交付记录…</p>
+          <p class="delivery-state">解锁后加载共享内容…</p>
         </div>
       </div>
     </main>

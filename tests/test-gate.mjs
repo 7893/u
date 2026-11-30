@@ -146,6 +146,8 @@ test("the built page contains the configured gate prefix and optional custom fon
   assert.equal(withPrefix.html.includes("/u/fonts/"), false);
   assert.equal(withPrefix.html.includes("U_FONT_PRELOAD"), false);
   assert.equal(withPrefix.html.includes("admin-space-select"), true);
+  assert.equal(withPrefix.html.includes("tray-toolbar"), true);
+  assert.equal(withPrefix.html.includes("dock-brand"), true);
   assert.equal(withPrefix.html.includes("media-modal"), true);
   assert.equal(withPrefix.css.includes("/u/fonts/"), false);
 

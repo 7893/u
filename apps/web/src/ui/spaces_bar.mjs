@@ -5,6 +5,12 @@ import { emitTrack } from "../lib/telemetry.mjs";
 let wired = false;
 
 export function renderSpacesBar(onSpaceSwitch) {
+  const brand = $("dock-brand");
+  const curSpace = appState.spaces.find((s) => s.id === appState.activeSpace);
+  if (brand) {
+    brand.textContent = curSpace?.label || "共享空间";
+  }
+
   const wrap = $("admin-space-wrap");
   const select = $("admin-space-select");
   if (!wrap || !select) return;
@@ -32,6 +38,8 @@ export function renderSpacesBar(onSpaceSwitch) {
       const next = select.value;
       if (next && next !== appState.activeSpace) {
         appState.activeSpace = next;
+        const nextSpace = appState.spaces.find((s) => s.id === next);
+        if (brand) brand.textContent = nextSpace?.label || "共享空间";
         emitTrack("admin_space_switch", { space: next });
         if (typeof onSpaceSwitch === "function") onSpaceSwitch(next);
       }

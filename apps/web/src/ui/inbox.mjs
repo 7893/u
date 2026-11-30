@@ -34,17 +34,17 @@ export function renderReceipts({ onRefreshStats } = {}) {
 
   const badge = document.createElement("span");
   badge.className = pendingCnt > 0 ? "receipt-badge has-pending" : "receipt-badge";
-  badge.textContent = "投递收件";
+  badge.textContent = "已收文件";
   left.appendChild(badge);
 
   const label = document.createElement("span");
   const suffixNote = appState.role === "admin" ? "管理模式" : "可预览与下载";
   if (pendingCnt > 0 && archivedCnt > 0) {
-    label.textContent = `${pendingCnt} 份新投递待处理 · 另有 ${archivedCnt} 份已归档（${suffixNote}）`;
+    label.textContent = `${pendingCnt} 个新上传 · 另有 ${archivedCnt} 个已整理（${suffixNote}）`;
   } else if (pendingCnt > 0) {
-    label.textContent = `${pendingCnt} 份新投递已收妥，待处理（${suffixNote}）`;
+    label.textContent = `${pendingCnt} 个新上传文件（${suffixNote}）`;
   } else {
-    label.textContent = `已收妥 ${archivedCnt} 份历史投递（${suffixNote}）`;
+    label.textContent = `共 ${archivedCnt} 个已整理文件（${suffixNote}）`;
   }
   left.appendChild(label);
 
@@ -75,7 +75,7 @@ export function renderReceipts({ onRefreshStats } = {}) {
     const tag = document.createElement("span");
     const isPend = r.status === "pending";
     tag.className = `receipt-tag ${isPend ? "is-pending" : "is-archived"}`;
-    tag.textContent = isPend ? "待处理" : "已归档";
+    tag.textContent = isPend ? "新上传" : "已整理";
 
     const acts = document.createElement("span");
     acts.className = "receipt-actions";

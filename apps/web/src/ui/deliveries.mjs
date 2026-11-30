@@ -143,6 +143,7 @@ function buildDeliveryRow(item, batchId, onRefreshStats) {
 }
 
 function updateTabCounts() {
+  const toolbarEl = $("tray-toolbar");
   const tabsEl = $("delivery-tabs");
   if (!tabsEl || !appState.manifestData) return;
   const batches = appState.manifestData.batches || [];
@@ -150,14 +151,30 @@ function updateTabCounts() {
   const archiveCount = batches.filter((b) => b.status !== "latest").length;
   const refCount = (appState.manifestData.references || []).length;
 
+  const hasAnyItems = latestCount + archiveCount + refCount > 0;
+  if (toolbarEl) toolbarEl.hidden = !hasAnyItems;
+
+  const activeCategoryMap = {
+    latest: latestCount > 0,
+    archive: archiveCount > 0,
+    reference: refCount > 0,
+  };
+  if (appState.activeTab !== "all" && !activeCategoryMap[appState.activeTab]) {
+    appState.activeTab = "all";
+  }
+
+  const activeCategoryCount = Object.values(activeCategoryMap).filter(Boolean).length;
+  tabsEl.hidden = activeCategoryCount <= 1;
+
   tabsEl.querySelectorAll(".tray-tab").forEach((btn) => {
     const tab = btn.dataset.tab;
+    if (tab !== "all") btn.hidden = !activeCategoryMap[tab];
     btn.classList.toggle("is-active", tab === appState.activeTab);
     btn.setAttribute("aria-pressed", String(tab === appState.activeTab));
     if (tab === "all") btn.textContent = "全部";
-    else if (tab === "latest") btn.textContent = latestCount > 1 ? `最新交付 (${latestCount})` : "最新交付";
-    else if (tab === "archive") btn.textContent = archiveCount ? `历史归档 (${archiveCount})` : "历史归档";
-    else if (tab === "reference") btn.textContent = refCount ? `参考资料 (${refCount})` : "参考资料";
+    else if (tab === "latest") btn.textContent = latestCount > 1 ? `最新共享 (${latestCount})` : "最新共享";
+    else if (tab === "archive") btn.textContent = archiveCount ? `往期内容 (${archiveCount})` : "往期内容";
+    else if (tab === "reference") btn.textContent = refCount ? `常用资料 (${refCount})` : "常用资料";
   });
 }
 
@@ -178,7 +195,7 @@ export function renderDeliveries({ onRefreshStats } = {}) {
     root.replaceChildren();
     const p = document.createElement("p");
     p.className = "delivery-state";
-    p.textContent = "正在加载交付记录…";
+    p.textContent = "正在加载共享内容…";
     root.appendChild(p);
     return;
   }
@@ -222,7 +239,7 @@ export function renderDeliveries({ onRefreshStats } = {}) {
 
       const statusPill = document.createElement("span");
       statusPill.className = `batch-pill ${isLatest ? "is-latest" : "is-archive"}`;
-      statusPill.textContent = isLatest ? "最新交付" : "历史归档";
+      statusPill.textContent = isLatest ? "最新" : "往期";
       topLine.appendChild(statusPill);
 
       if (batch.lang_badge) {
@@ -274,7 +291,7 @@ export function renderDeliveries({ onRefreshStats } = {}) {
 
   if (showRefs) {
     const refs = (appState.manifestData.references || []).filter((r) =>
-      matchesSearch(q, r.name, r.desc, r.lang, r.ext, "参考资料")
+      matchesSearch(q, r.name, r.desc, r.lang, r.ext, "常用资料", "参考资料")
     );
     if (refs.length) {
       const sec = document.createElement("div");
@@ -282,7 +299,7 @@ export function renderDeliveries({ onRefreshStats } = {}) {
       const div = document.createElement("div");
       div.className = "tray-divider";
       const label = document.createElement("span");
-      label.textContent = "参考资料档案库";
+      label.textContent = "常用资料库";
       div.appendChild(label);
       sec.appendChild(div);
       for (const r of refs) {
@@ -298,7 +315,9 @@ export function renderDeliveries({ onRefreshStats } = {}) {
   if (renderedCount === 0) {
     const empty = document.createElement("p");
     empty.className = "delivery-state";
-    empty.textContent = q ? `未找到匹配「${appState.searchQuery.trim()}」的文件` : "当前分类暂无文件";
+    empty.textContent = q
+      ? `未找到匹配「${appState.searchQuery.trim()}」的文件`
+      : "此空间暂无预设文件，可直接在上方上传共享";
     root.appendChild(empty);
   } else {
     root.appendChild(frag);

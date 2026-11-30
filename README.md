@@ -1,107 +1,102 @@
 # u
 
-Self-hosted file exchange portal with an in-page PDF.js reader and Uppy multi-file uploader. Visitors unlock one shared passphrase, then preview or download published files and upload new ones.
+Self-hosted, multi-space private file portal with an Axum/SQLite backend, in-page viewers, Uppy multi-file uploads, and a decoupled telemetry package.
 
-> **UI language note:** The current web interface (`web/index.html` and `web/src/entry.mjs`) is written in Simplified Chinese (`zh-CN`).
+> **UI language note:** The current web interface (`apps/web/`) is written in Simplified Chinese (`zh-CN`).
+
+## Architecture
+
+- **`apps/web/`**: Modular ES frontend bundled with `esbuild`:
+  - Uppy (`@uppy/core`, `@uppy/xhr-upload`) uploads directly via `PUT` (up to 1 GB/file).
+  - Multi-format in-page viewers: lazy-loaded `pdfjs-dist` reader (`#pdf-modal`), interactive images, Markdown (`marked` + `dompurify`) / JSON / plain text, and `Range 206` HTML5 audio/video.
+  - Role-aware UI: per-space passkeys unlock an isolated friend space (`inbox` items can be previewed and downloaded; no delete button exists for friends); an optional admin passkey reveals the top space-switcher and inbox cleanup controls.
+  - Adaptive library toolbar: category tabs automatically hide when unused or when a space has fewer than two active categories.
+- **`apps/server/`**: Lightweight Rust service (`axum` + `tokio` 2-worker runtime + `rusqlite` bundled SQLite in WAL mode):
+  - Issues HMAC-SHA256 signed `u_key` session cookies (`HttpOnly; Secure; SameSite=Strict`) backed by salted SHA-256 passkey hashes in `etc/spaces.json`.
+  - Serves `X-Accel-Redirect` headers so Nginx handles static file streaming, byte-range requests, and TLS cleanly without keeping large payloads in backend memory.
+  - Stores download counts and inbox receipts in `data/db/u.db` (independent of access logs).
+- **`packages/telemetry/`** (`@u/telemetry`): Self-contained, pluggable visitor probe (`CustomEvent("telemetry:track")` bridge), Nginx JSONL log snippets, and offline Python analyzer (`cli/timeline.py` supporting `--report` and `--timeline`). Removing it does not affect core portal operation.
+- **`deploy/`**: Build (`build.sh`), SSH deployment (`deploy.sh`), release installer (`install-release`), Nginx templates (`nginx/sites-rs/`), and FreeBSD scripts (`freebsd/u_backend.rc`, `freebsd/newsyslog-u.conf`).
+- **`tools/`**: Batch publishing (`publish_batch.py`, `commit_batch.py`), remote PDF linearization (`linearize_remote_pdfs.py`), and timeline wrapper (`timeline.sh`).
+- **`tests/`**: Node (`tests/test-gate.mjs`), Python (`tests/test_ops.py`), and Playwright E2E template (`tests/e2e/verify.mjs`).
 
 ## Requirements
 
-- **Build machine:** Node.js `>= 22`, Python `>= 3.11` (optional `qpdf` and `pdfinfo` for Fast Web View PDF linearization and page counts).
-- **Target server:** Python `>= 3.11` and standard Nginx compiled with `http_ssl_module`, `http_v2_module`, `http_auth_request_module`, `http_dav_module`, and `http_gzip_static_module` (no third-party Nginx modules required).
+- **Build machine:** Node.js `>= 22`, Rust toolchain (with `x86_64-unknown-freebsd` + sysroot/clang when cross-compiling from Linux to FreeBSD), Python `>= 3.11` (optional `qpdf` and `pdfinfo` for PDF batch publishing).
+- **Target server:** FreeBSD or Linux with Nginx (`http_ssl_module`, `http_v2_module`, `http_gzip_static_module`, and `headers-more` if using `more_clear_headers` in `sites-rs`), `newsyslog`/`logrotate` for midnight JSONL log rotation.
 
-## Layout
+## Configuration
 
-```text
-web/                 browser page, styles, and manifest.example.json
-server/              stats.py, nginx templates (including site.example.conf), and log rotation examples
-scripts/             build, deploy, install, host bootstrap, publish, and unit tests
-```
+### 1. Local / CI (`deploy.env`)
 
-`web/` is the page. `server/` is what stays installed on the host. `scripts/` is what you and CI run. `install-release` is copied over only for that deploy and is not left in the server `bin` directory.
+Copy `.env.example` to `deploy.env` (gitignored) to configure `DEPLOY_SSH_HOST`, `REMOTE_BASE`, `PUBLIC_ORIGIN`, `U_GATE_PREFIX`, owners, `NGINX_CONF_DIR`, and `RUST_TARGET`. Never commit secrets or passphrases.
 
-The live catalog is `web/manifest.json`. That file is gitignored. Start from `web/manifest.example.json`.
+### 2. Server Spaces & Passkeys (`$REMOTE_BASE/etc/spaces.json`)
 
-## Configure
-
-### 1. Local / CI configuration (`deploy.env`)
-
-Copy `.env.example` to `deploy.env` in this directory. It holds the SSH host, install root, gate prefix, file owner, nginx config directory, and server Python interpreter. It does not hold the passphrase.
-
-Optional flags in `deploy.env`:
-- `U_CUSTOM_FONTS=1` — include self-hosted `/u/fonts/*.woff2` preloads and `@font-face` rules (default `0` uses system fonts with zero 404 requests).
-- `REQUIRE_LEGACY_MAP=1` — refuse installing `stats.py` if `$REMOTE_BASE/etc/legacy-map.json` is missing (default `0` allows empty legacy maps on fresh installs).
-
-### 2. Server bootstrap & secrets
-
-Initialize a fresh server directory tree with `scripts/init-host`:
+Each friend space is isolated by directory (`data/spaces/<id>/{deliverables,inbox}` and `manifest.json`; the legacy `default` space maps to `data/{deliverables,inbox}` and `public/manifest.json`). Compute digests using `U_GATE_PREFIX`:
 
 ```bash
-REMOTE_BASE=/srv/u INSTALL_USER=www-data INSTALL_GROUP=www-data ./scripts/init-host
+printf '%s:%s' "$U_GATE_PREFIX" "your-passphrase" | sha256sum
 ```
 
-Create `$REMOTE_BASE/etc/u.env` (for example `/srv/u/etc/u.env`) and keep it readable only by root (`chmod 600`):
+Configure `$REMOTE_BASE/etc/spaces.json` (`0640 root:uapp`):
 
-```text
-U_PASS=choose-a-high-entropy-passphrase
-U_GATE_PREFIX=u-gate
-PUBLIC_ORIGIN=https://files.example
-STATS_EXCLUDE_IPS=
-# Optional: advertise HTTP/3 only if your HTTPS server enables QUIC
-# U_ALT_SVC=h3=":443"; ma=86400
-# Optional: override internal loopback track sink port (default 19204)
-# U_TRACK_PORT=19204
+```json
+{
+  "default_space": "default",
+  "admin": {
+    "label": "管理员",
+    "pass_sha256": "<64-char-hex-digest>"
+  },
+  "spaces": [
+    {
+      "id": "default",
+      "label": "默认空间",
+      "pass_sha256": "<64-char-hex-digest>"
+    }
+  ]
+}
 ```
 
-Set `U_PASS_SHA256` instead of `U_PASS` when the server already has the 64-character digest and the passphrase itself should not be written into the file. Put `STATS_EXCLUDE_IPS` in `$REMOTE_BASE/etc/stats.env` when the statistics job runs as a non-root user.
+`$REMOTE_BASE/etc/u.env` provides `PUBLIC_ORIGIN`, `U_GATE_PREFIX`, and optional fallback `U_PASS_SHA256` if `spaces.json` is absent.
 
-`U_GATE_PREFIX` in `deploy.env` and `u.env` must match. The built page contains the prefix. The passphrase stays on the server and is never committed. `install-release` hashes `prefix:passphrase` into the nginx templates.
-
-Old top-level download paths, if migrating from an older layout, go in `$REMOTE_BASE/etc/legacy-map.json`.
-
-### 3. Nginx integration
-
-`server/nginx/u_http.conf` and `server/nginx/u_locations.conf` are self-contained (including `zone=u_general` and standard Nginx directives only). Include `u_http.conf` in `http { ... }` and `u_locations.conf` inside your HTTPS `server { ... }` block. See `server/nginx/site.example.conf` for a complete standalone domain example.
-
-## Build and deploy
+## Build, Test & Deploy
 
 ```bash
 npm ci
-npm test
 npm run build
-./scripts/deploy.sh --all
+npm test
+cargo fmt --manifest-path apps/server/Cargo.toml --check
+cargo clippy --manifest-path apps/server/Cargo.toml --all-targets -- -D warnings
 ```
 
-`npm test` runs both the gate/template suite (`scripts/test-gate.mjs`) and the Python operations suite (`scripts/test_ops.py`).
+Deploy to target host:
 
-`./scripts/deploy.sh` builds the page and installs it over SSH. `--nginx` renders `u_http.conf` and `u_locations.conf` from `u.env`, runs `nginx -t`, rolls back (removing newly created files on a failed first install), and reloads Nginx across `service`, `systemctl`, or `nginx -s reload`.
+```bash
+# Frontend assets only
+./deploy/deploy.sh
 
-`--stats` installs `server/stats.py`. Point a cron job at `stats.py --build-loop` to keep `/u/stats.json` updated (only paths listed in `manifest.json` are exposed in `stats.json`).
+# Full stack (frontend + telemetry CLI/newsyslog + Nginx + Rust backend)
+./deploy/deploy.sh --telemetry --nginx --backend
 
-## Daily log slicing
+# Include PDF.js runtime/cmaps/fonts (or use --all)
+./deploy/deploy.sh --all
+```
 
-`stats.py` reads live `requests.jsonl` / `visitors.jsonl` together with daily-sliced (`*-YYYY-MM-DD.jsonl`, `.gz`, `.bz2`) and numbered rotated archives (`.N.gz`, `.N.bz2`). You can slice logs daily using:
-- Built-in command (run via cron at midnight, then signal Nginx to reopen logs):
+## Publishing Batches & Telemetry
+
+- Publish a batch to the default space or a specific space:
   ```bash
-  python3 /srv/u/bin/stats.py --rotate-daily --compress --keep-days 90 && sudo nginx -s reopen
+  python3 tools/publish_batch.py --space default --dir /path/to/files --id 20261201_v1 --title "December Share" --insecure
   ```
-- Or OS log rotation templates: `server/logrotate.example` (Linux) / `server/newsyslog.example` (FreeBSD).
+- Inspect visitor timelines / reports from rotated Nginx logs:
+  ```bash
+  ./tools/timeline.sh
+  python3 packages/telemetry/cli/timeline.py --root /var/www/u --report
+  ```
 
-## Publish a batch
+## Privacy & Security
 
-`scripts/publish_batch.py` linearizes PDFs (if `qpdf` is installed), uploads files with SHA-256 verification, atomically switches `manifest.json` via `scripts/commit_batch.py` (automatically keeping the active and previous release while pruning older ones), and verifies downloads over HTTPS from the server so the passphrase never leaves the host. Pass `--insecure` (or `U_INSECURE_TLS=1`) only for self-signed test certificates. Do not put deliverable files in this repository.
-
-## Privacy
-
-This portal is designed for private, invite-only file exchange with visitor analytics. Visiting the page (including the passphrase gate) reports browser language, time zone, screen size, a canvas/WebGL fingerprint, detected OS fonts, battery state when provided, and page/PDF reading events to `/u/track`. Server logs also record the client IP, TLS parameters, and user agent. All logs stay on your own server.
-
-## GitHub Actions
-
-`.github/workflows/ci.yml` installs dependencies, builds public artifacts, and runs `npm test` on every push and pull request.
-
-For automated SSH deployment from `main`, configure `DEPLOY_SSH_HOST`, `REMOTE_BASE`, `U_GATE_PREFIX`, `INSTALL_USER`, `INSTALL_GROUP`, `STATS_USER`, `STATS_GROUP`, `NGINX_CONF_DIR`, `NGINX_GROUP`, `U_PYTHON` (and optional `U_CUSTOM_FONTS`, `REQUIRE_LEGACY_MAP`) along with `SSH_PRIVATE_KEY` and `SSH_KNOWN_HOSTS` in your CI/CD environment. The passphrase stays in the server's `u.env` and is never a CI variable.
-
-## Security & License
-
-See [SECURITY.md](SECURITY.md) for passphrase guidance and vulnerability reporting.
-
-Licensed under Apache-2.0. The PDF reader is PDF.js (Apache-2.0) and the uploader uses Uppy (MIT). Optional self-hosted fonts are not bundled in this repository.
+- Client interaction events (browser profile, viewport, copy, upload/download milestones, PDF reading dwell) are sent to `/u/track` and logged by Nginx in `logs/visitors.jsonl`, rotated natively via `newsyslog` (`@T00`) without touching application SQLite state.
+- See [SECURITY.md](SECURITY.md) for reporting security issues.
+- Licensed under Apache-2.0.
