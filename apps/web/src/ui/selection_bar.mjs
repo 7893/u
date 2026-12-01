@@ -1,6 +1,7 @@
 import { $, EMAIL_ATTACH_LIMIT_BYTES, fmt, showToast } from "../lib/format.mjs";
 import { appState, getSelectedItems, selectionKey } from "../lib/state.mjs";
 import { emitTrack } from "../lib/telemetry.mjs";
+import { deleteAdminInboxFile } from "../services/api.mjs";
 import { triggerBatchDownloads } from "../services/email_dispatch.mjs";
 
 let selectionWired = false;
@@ -53,6 +54,7 @@ export function renderSelectionBar() {
   const countEl = $("selection-count");
   const bytesEl = $("selection-bytes");
   const btnClear = $("selection-clear");
+  const btnDelete = $("selection-delete");
   const btnDownload = $("selection-download");
   const btnEmail = $("selection-email");
   if (!bar || !countEl || !bytesEl) return;
@@ -60,10 +62,21 @@ export function renderSelectionBar() {
   bar.hidden = false;
   const items = getSelectedItems();
   const hasItems = items.length > 0;
+  const isAdmin = appState.role === "admin";
+  const inboxItems = items.filter((it) => it.kind === "inbox");
+
   bar.classList.toggle("is-idle", !hasItems);
   if (btnClear) btnClear.disabled = !hasItems;
   if (btnDownload) btnDownload.disabled = !hasItems;
   if (btnEmail) btnEmail.disabled = !hasItems;
+  if (btnDelete) {
+    btnDelete.hidden = !isAdmin;
+    btnDelete.disabled = !isAdmin || inboxItems.length === 0;
+    btnDelete.title =
+      inboxItems.length > 0
+        ? `从服务器删除所选 ${inboxItems.length} 个已收上传文件`
+        : "勾选“已收文件”后可批量删除（交付档案库为只读发布）";
+  }
 
   if (!hasItems) {
     countEl.textContent = "未选文件";
@@ -90,10 +103,53 @@ export function wireSelectionBar({ onOpenComposer, onRefreshStats } = {}) {
   selectionWired = true;
 
   const btnClear = $("selection-clear");
+  const btnDelete = $("selection-delete");
   const btnDownload = $("selection-download");
   const btnEmail = $("selection-email");
   if (btnClear) {
     btnClear.addEventListener("click", () => clearSelection());
+  }
+  if (btnDelete) {
+    btnDelete.addEventListener("click", async () => {
+      if (appState.role !== "admin") return;
+      const items = getSelectedItems();
+      const inboxItems = items.filter((it) => it.kind === "inbox");
+      if (!inboxItems.length) {
+        showToast("仅支持批量删除“已收文件”，交付档案库为只读发布", "info");
+        return;
+      }
+      const skipCount = items.length - inboxItems.length;
+      const msg =
+        skipCount > 0
+          ? `确认从服务器永久删除所选的 ${inboxItems.length} 个已收文件？（另有 ${skipCount} 个交付归档文件不受影响）`
+          : `确认从服务器永久删除所选的 ${inboxItems.length} 个已收文件？`;
+      if (!window.confirm(msg)) return;
+
+      btnDelete.disabled = true;
+      let okCount = 0;
+      let failCount = 0;
+      const deleted = [];
+      for (const it of inboxItems) {
+        try {
+          await deleteAdminInboxFile(appState.activeSpace, it.path);
+          okCount += 1;
+          deleted.push(it);
+        } catch (_) {
+          failCount += 1;
+        }
+      }
+      if (deleted.length) {
+        setItemsSelected(deleted, false);
+      }
+      emitTrack("batch_delete_inbox", { deleted: okCount, failed: failCount });
+      if (typeof onRefreshStats === "function") await onRefreshStats();
+      renderSelectionBar();
+      if (failCount === 0) {
+        showToast(`已从服务器删除 ${okCount} 个已收文件`, "ok");
+      } else {
+        showToast(`已删除 ${okCount} 个，${failCount} 个删除失败`);
+      }
+    });
   }
   if (btnDownload) {
     btnDownload.addEventListener("click", () => {

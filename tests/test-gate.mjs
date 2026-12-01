@@ -151,6 +151,7 @@ test("the built page contains the configured gate prefix and optional custom fon
   assert.equal(withPrefix.html.includes("dock-brand"), true);
   assert.equal(withPrefix.html.includes("media-modal"), true);
   assert.equal(withPrefix.html.includes("selection-bar"), true);
+  assert.equal(withPrefix.html.includes("selection-delete"), true);
   assert.equal(withPrefix.html.includes("selection-download"), true);
   assert.equal(withPrefix.html.includes("selection-email"), true);
   assert.equal(withPrefix.html.includes("email-modal"), true);

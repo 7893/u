@@ -13,9 +13,11 @@ import { emitTrack } from "../lib/telemetry.mjs";
 import { deleteAdminInboxFile } from "../services/api.mjs";
 import { detectViewerKind, openPreview } from "../viewers/index.mjs";
 import { openEmailComposer } from "./email_modal.mjs";
-import { isItemSelected, onSelectionChange, toggleFileSelection } from "./selection_bar.mjs";
+import { isItemSelected, onSelectionChange, setItemsSelected, toggleFileSelection } from "./selection_bar.mjs";
 
 const inboxSelectionRefs = new Map();
+let inboxAllBtnRef = null;
+let inboxAllItems = [];
 let selectionHooked = false;
 
 function syncInboxSelections() {
@@ -23,6 +25,11 @@ function syncInboxSelections() {
     const checked = isItemSelected(ref.selItem);
     ref.checkbox.checked = checked;
     ref.li.classList.toggle("is-selected", checked);
+  }
+  if (inboxAllBtnRef) {
+    const allPicked = inboxAllItems.length > 0 && inboxAllItems.every((it) => isItemSelected(it));
+    inboxAllBtnRef.classList.toggle("is-all-picked", allPicked);
+    inboxAllBtnRef.textContent = allPicked ? "取消已收" : "全选已收";
   }
 }
 
@@ -76,12 +83,40 @@ export function renderReceipts({ onRefreshStats } = {}) {
   }
   left.appendChild(label);
 
+  const q = spaceQuerySuffix();
+  const inboxSelectItems = receipts.map((r) => ({
+    kind: "inbox",
+    path: r.stored_name,
+    name: r.name,
+    bytes: Number(r.bytes || 0),
+    dlHref: `/u/inbox/files/${encodeURIComponent(r.stored_name)}${q}`,
+  }));
+  inboxAllItems = inboxSelectItems;
+
+  const headRight = document.createElement("span");
+  headRight.className = "receipt-head-right";
+
+  const pickAllBtn = document.createElement("button");
+  pickAllBtn.type = "button";
+  pickAllBtn.className = "batch-select-btn";
+  const allPicked =
+    inboxSelectItems.length > 0 && inboxSelectItems.every((it) => isItemSelected(it));
+  pickAllBtn.classList.toggle("is-all-picked", allPicked);
+  pickAllBtn.textContent = allPicked ? "取消已收" : "全选已收";
+  pickAllBtn.addEventListener("click", (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    const currentlyAll = inboxSelectItems.every((it) => isItemSelected(it));
+    setItemsSelected(inboxSelectItems, !currentlyAll);
+  });
+  inboxAllBtnRef = pickAllBtn;
+
   const chev = makeInlineSvg([{ d: "m4 6 4 4 4-4" }], "0 0 16 16", 15, 2);
   chev.classList.add("receipt-chev");
-  summary.append(left, chev);
+  headRight.append(pickAllBtn, chev);
+  summary.append(left, headRight);
   details.appendChild(summary);
 
-  const q = spaceQuerySuffix();
   const groupsContainer = document.createElement("div");
   groupsContainer.className = "receipt-groups";
 
