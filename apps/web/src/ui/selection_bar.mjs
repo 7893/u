@@ -2,7 +2,6 @@ import { $, EMAIL_ATTACH_LIMIT_BYTES, fmt, showToast } from "../lib/format.mjs";
 import { appState, getSelectedItems, selectionKey } from "../lib/state.mjs";
 import { emitTrack } from "../lib/telemetry.mjs";
 import { triggerBatchDownloads } from "../services/email_dispatch.mjs";
-import { resetPendingNativeShare } from "../services/email_sender.mjs";
 
 let selectionWired = false;
 const syncListeners = new Set();
@@ -12,7 +11,6 @@ export function onSelectionChange(fn) {
 }
 
 function notifySelectionChanged() {
-  resetPendingNativeShare();
   renderSelectionBar();
   for (const fn of syncListeners) {
     try {
@@ -54,11 +52,23 @@ export function renderSelectionBar() {
   const bar = $("selection-bar");
   const countEl = $("selection-count");
   const bytesEl = $("selection-bytes");
+  const btnClear = $("selection-clear");
+  const btnDownload = $("selection-download");
+  const btnEmail = $("selection-email");
   if (!bar || !countEl || !bytesEl) return;
 
+  bar.hidden = false;
   const items = getSelectedItems();
-  if (!items.length) {
-    bar.hidden = true;
+  const hasItems = items.length > 0;
+  bar.classList.toggle("is-idle", !hasItems);
+  if (btnClear) btnClear.disabled = !hasItems;
+  if (btnDownload) btnDownload.disabled = !hasItems;
+  if (btnEmail) btnEmail.disabled = !hasItems;
+
+  if (!hasItems) {
+    countEl.textContent = "未选文件";
+    bytesEl.textContent = "勾选可批量处理";
+    bytesEl.classList.remove("is-over");
     return;
   }
 
@@ -68,15 +78,14 @@ export function renderSelectionBar() {
   }
   const over = totalBytes > EMAIL_ATTACH_LIMIT_BYTES;
 
-  bar.hidden = false;
   countEl.textContent = `已选 ${items.length} 份文件`;
   bytesEl.textContent = over
-    ? `${fmt(totalBytes)} · 超过 25 MB 直挂上限，将发送清单`
+    ? `${fmt(totalBytes)} · 超 25 MB 将仅发清单`
     : `${fmt(totalBytes)} / 25 MB`;
   bytesEl.classList.toggle("is-over", over);
 }
 
-export function wireSelectionBar({ onSendEmail, onRefreshStats } = {}) {
+export function wireSelectionBar({ onOpenComposer, onRefreshStats } = {}) {
   if (selectionWired) return;
   selectionWired = true;
 
@@ -99,8 +108,8 @@ export function wireSelectionBar({ onSendEmail, onRefreshStats } = {}) {
   if (btnEmail) {
     btnEmail.addEventListener("click", () => {
       const items = getSelectedItems();
-      if (items.length && typeof onSendEmail === "function") {
-        onSendEmail(items, btnEmail);
+      if (items.length && typeof onOpenComposer === "function") {
+        onOpenComposer(items);
       }
     });
   }

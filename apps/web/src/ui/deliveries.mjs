@@ -3,13 +3,14 @@ import {
   appendBreakableFilename,
   encodePathSegments,
   fmt,
+  getSingaporeYearMonth,
   groupByMonth,
   makeInlineSvg,
 } from "../lib/format.mjs";
 import { appState, selectionKey, spaceQuerySuffix } from "../lib/state.mjs";
 import { emitTrack } from "../lib/telemetry.mjs";
-import { dispatchEmailDirect } from "../services/email_sender.mjs";
 import { detectViewerKind, openPreview } from "../viewers/index.mjs";
+import { openEmailComposer } from "./email_modal.mjs";
 import { isItemSelected, onSelectionChange, setItemsSelected, toggleFileSelection } from "./selection_bar.mjs";
 
 const badgeNodes = new Map();
@@ -202,7 +203,7 @@ function buildDeliveryRow(item, batchId, batchMeta, onRefreshStats) {
   mailTxt.textContent = "邮件";
   mailBtn.append(mailTxt);
   mailBtn.addEventListener("click", () => {
-    dispatchEmailDirect([selItem], { triggerBtn: mailBtn });
+    openEmailComposer([selItem]);
   });
   actions.appendChild(mailBtn);
 
@@ -274,7 +275,7 @@ function buildBatchCard(batch, filteredFiles, q, onRefreshStats) {
   batchMailBtn.addEventListener("click", (e) => {
     e.preventDefault();
     e.stopPropagation();
-    dispatchEmailDirect(selItems, { triggerBtn: batchMailBtn });
+    openEmailComposer(selItems);
   });
 
   const selectAllBtn = document.createElement("button");
@@ -424,12 +425,12 @@ export function renderDeliveries({ onRefreshStats } = {}) {
     // Sort newest date descending before grouping by month.
     filteredBatches.sort((a, b) => String(b.batch.date || "").localeCompare(String(a.batch.date || "")));
     const months = groupByMonth(filteredBatches, (entry) => entry.batch.date);
+    const currentMonthKey = getSingaporeYearMonth(new Date().toISOString()).key;
 
-    months.forEach((mGroup, idx) => {
+    months.forEach((mGroup) => {
       const mDetails = document.createElement("details");
       mDetails.className = "month-group";
-      const hasLatest = mGroup.items.some((entry) => entry.batch.status === "latest");
-      if (idx === 0 || hasLatest || !!q || appState.activeTab === "archive") {
+      if (mGroup.key === currentMonthKey || !!q) {
         mDetails.open = true;
       }
 

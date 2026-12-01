@@ -15,9 +15,9 @@ import { $ } from "./lib/format.mjs";
 import { appState, resetWorkspaceState, setAuthContext } from "./lib/state.mjs";
 import { emitTrack } from "./lib/telemetry.mjs";
 import { abortApiRequests, fetchStatsOnly, fetchWorkspaceData } from "./services/api.mjs";
-import { abortEmailDispatch, dispatchEmailDirect } from "./services/email_sender.mjs";
 import { clearUppyQueueOnLock, initUploader } from "./services/uploader.mjs";
 import { applyDownloadedCountDiffs, clearDeliveryNodeCaches, renderDeliveries, wireDeliveryControls } from "./ui/deliveries.mjs";
+import { closeEmailComposer, openEmailComposer, wireEmailModal } from "./ui/email_modal.mjs";
 import { renderReceipts } from "./ui/inbox.mjs";
 import { renderQueue, wireUploadZone } from "./ui/queue.mjs";
 import { clearSelection, renderSelectionBar, wireSelectionBar } from "./ui/selection_bar.mjs";
@@ -106,7 +106,7 @@ function clearWorkspaceUI() {
   resetWorkspaceState();
   abortApiRequests();
   closeAnyViewer("lock");
-  abortEmailDispatch();
+  closeEmailComposer();
   renderSelectionBar();
   clearDeliveryNodeCaches();
 
@@ -179,7 +179,7 @@ async function boot() {
     appState.inboxReceipts = [];
     appState.downloadCounts = {};
     clearSelection();
-    abortEmailDispatch();
+    closeEmailComposer();
     closeAnyViewer("lock");
     loadWorkspace();
   }
@@ -190,9 +190,10 @@ async function boot() {
     viewWs.hidden = false;
     renderSpacesBar(handleSpaceSwitch);
     wireSelectionBar({
-      onSendEmail: (items, triggerBtn) => dispatchEmailDirect(items, { triggerBtn }),
+      onOpenComposer: (items) => openEmailComposer(items),
       onRefreshStats: refreshStatsInPlace,
     });
+    wireEmailModal();
     renderSelectionBar();
     const uppy = initUploader({
       renderQueue: (u) => renderQueue(u, refreshStatsInPlace),

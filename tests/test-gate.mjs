@@ -153,7 +153,7 @@ test("the built page contains the configured gate prefix and optional custom fon
   assert.equal(withPrefix.html.includes("selection-bar"), true);
   assert.equal(withPrefix.html.includes("selection-download"), true);
   assert.equal(withPrefix.html.includes("selection-email"), true);
-  assert.equal(withPrefix.html.includes("email-modal"), false);
+  assert.equal(withPrefix.html.includes("email-modal"), true);
   assert.equal(withPrefix.css.includes("/u/fonts/"), false);
 
   const withDefault = await bundle({ U_DEPLOY_ENV_FILE: "/dev/null" });

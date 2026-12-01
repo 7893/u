@@ -3,6 +3,7 @@ import {
   appendBreakableFilename,
   fmt,
   fmtTime,
+  getSingaporeYearMonth,
   groupByMonth,
   makeInlineSvg,
   showToast,
@@ -10,8 +11,8 @@ import {
 import { appState, selectionKey, spaceQuerySuffix } from "../lib/state.mjs";
 import { emitTrack } from "../lib/telemetry.mjs";
 import { deleteAdminInboxFile } from "../services/api.mjs";
-import { dispatchEmailDirect } from "../services/email_sender.mjs";
 import { detectViewerKind, openPreview } from "../viewers/index.mjs";
+import { openEmailComposer } from "./email_modal.mjs";
 import { isItemSelected, onSelectionChange, toggleFileSelection } from "./selection_bar.mjs";
 
 const inboxSelectionRefs = new Map();
@@ -84,21 +85,28 @@ export function renderReceipts({ onRefreshStats } = {}) {
   const groupsContainer = document.createElement("div");
   groupsContainer.className = "receipt-groups";
 
-  // Sort newest first then organize cleanly by Singapore Year-Month.
+  // Sort newest first then organize by Singapore Year-Month, expanding ONLY this current month by default.
   const sorted = [...receipts].sort((a, b) => String(b.ts || "").localeCompare(String(a.ts || "")));
   const months = groupByMonth(sorted, (r) => r.ts);
+  const currentMonthKey = getSingaporeYearMonth(new Date().toISOString()).key;
 
   for (const month of months) {
-    const mSection = document.createElement("div");
+    const mSection = document.createElement("details");
     mSection.className = "receipt-month-group";
+    if (month.key === currentMonthKey) mSection.open = true;
 
-    const mHeader = document.createElement("div");
+    const mHeader = document.createElement("summary");
     mHeader.className = "receipt-month-label";
     const mName = document.createElement("span");
     mName.textContent = month.label;
+    const mRight = document.createElement("span");
+    mRight.className = "receipt-month-right";
     const mQty = document.createElement("span");
     mQty.textContent = `${month.items.length} 份`;
-    mHeader.append(mName, mQty);
+    const mChev = makeInlineSvg([{ d: "m4 6 4 4 4-4" }], "0 0 16 16", 13, 2);
+    mChev.classList.add("receipt-month-chev");
+    mRight.append(mQty, mChev);
+    mHeader.append(mName, mRight);
     mSection.appendChild(mHeader);
 
     const ul = document.createElement("ul");
@@ -194,7 +202,7 @@ export function renderReceipts({ onRefreshStats } = {}) {
       mail.className = "receipt-btn";
       mail.textContent = "邮件";
       mail.addEventListener("click", () => {
-        dispatchEmailDirect([selItem], { triggerBtn: mail });
+        openEmailComposer([selItem]);
       });
       acts.appendChild(mail);
 
