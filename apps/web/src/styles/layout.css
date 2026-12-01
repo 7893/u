@@ -169,7 +169,7 @@
 }
 
 /* =========================================================
-   SCREEN 2: SINGLE-COLUMN EDITORIAL PHARMA WORKSPACE
+   SCREEN 2: SINGLE-COLUMN WORKSPACE
    ========================================================= */
 .studio-wrap {
   width: min(100%, 840px);
@@ -209,17 +209,6 @@
   font-weight: 650;
   letter-spacing: -0.02em;
   color: var(--ink);
-}
-
-.dock-sep {
-  color: var(--muted);
-}
-
-.dock-cap {
-  font-size: 12.5px;
-  font-weight: 450;
-  color: var(--muted);
-  font-variant-numeric: tabular-nums;
 }
 
 .dock-metrics {

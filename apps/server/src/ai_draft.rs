@@ -855,9 +855,31 @@ pub fn build_fallback_draft(
         )
     };
 
+    let has_cjk = items.iter().any(|i| {
+        i.name
+            .chars()
+            .any(|c| ('\u{4e00}'..='\u{9fff}').contains(&c))
+            || i.batch_title
+                .as_deref()
+                .unwrap_or("")
+                .chars()
+                .any(|c| ('\u{4e00}'..='\u{9fff}').contains(&c))
+            || i.desc
+                .as_deref()
+                .unwrap_or("")
+                .chars()
+                .any(|c| ('\u{4e00}'..='\u{9fff}').contains(&c))
+    });
+
+    let body = if has_cjk {
+        zh_intro
+    } else {
+        format!("{en_intro}\n\n---\n\n{zh_intro}")
+    };
+
     DraftOutput {
         subject,
-        body: format!("{en_intro}\n\n---\n\n{zh_intro}"),
+        body,
         source: "fallback".to_string(),
         total_bytes,
         over_attach_limit,
@@ -921,17 +943,16 @@ fn build_email_prompts(
     total_bytes: u64,
     over_attach_limit: bool,
 ) -> (&'static str, String) {
-    let system_prompt = "You are a sharp, thoughtful executive email assistant drafting bilingual emails strictly tailored to the actual attached files.\n\
+    let system_prompt = "You are a sharp, thoughtful email assistant drafting concise, ready-to-send emails strictly tailored to the actual attached files.\n\
 Always respond ONLY with valid JSON: {\"subject\": \"...\", \"body\": \"...\"}.\n\
 Critical Rules:\n\
 1. ADAPT STRICTLY TO THE FILE'S REAL TOPIC & CONTENT: Inspect file_category, name, visual image content (if attached), content_excerpt, batch_title, and desc carefully.\n\
-   - If the attachment is a drawing, artwork, design, sketch, screenshot, or photo (file_category = \"image\"), write naturally about sharing that image/artwork and concisely describe what is actually shown (if visual_attached is true) or its filename/dimensions — NEVER invent business, pharmaceutical, GMP, batch, regulatory, or unrelated claims!\n\
-   - If the attachment is a text/note/markdown/CSV/code/general PDF, summarize ONLY the genuine subject visible in its content_excerpt/title.\n\
-   - ONLY adopt Pharmaceutical RA/GMP terminology when the metadata or content_excerpt actually pertains to pharmaceutical batches/COA/regulatory documents.\n\
-2. Subject: Transform raw filenames (removing upload dates/hex prefixes/underscores) into a clear, natural title reflecting what is actually being sent (optionally with a concise English | Chinese suffix).\n\
-3. Body: STRICTLY bilingual — write the natural professional English section FIRST, then a blank line and \"---\", then the corresponding natural Chinese section. List the attached filenames clearly.\n\
-4. Never fabricate details not present in the attached content or metadata.\n\
-5. If over_attach_limit is true, state in both English and Chinese that the total size exceeds email attachment limits and ask the recipient to download from the shared space.";
+   - If the attachment is an image, photo, artwork, design, or screenshot (file_category = \"image\"), describe what is genuinely shown (if visual_attached is true) or its filename/dimensions concisely without inventing business or unrelated context.\n\
+   - For documents, notes, spreadsheets, code, or archives, summarize ONLY what is genuinely present in content_excerpt or metadata.\n\
+2. MATCH NATURAL LANGUAGE: Choose the language that fits the attached filenames/content naturally — write clean Simplified Chinese when Chinese content/filenames dominate, natural English when English-only, or concise bilingual English + \"---\" + Chinese only when international/cross-language context clearly calls for both.\n\
+3. Subject: Transform raw filenames (removing upload timestamps/hex prefixes/underscores) into a clear, natural title reflecting what is being shared.\n\
+4. Body: Keep it concise, well-formatted, and clearly list the attached filenames. Never fabricate details not present in the attachments.\n\
+5. If over_attach_limit is true, state clearly that the total size exceeds email attachment limits and ask the recipient to download from the shared space.";
 
     let meta_json = serde_json::json!({
         "total_bytes": total_bytes,
@@ -940,7 +961,7 @@ Critical Rules:\n\
         "files": inspected,
     });
     let user_prompt = format!(
-        "Draft a concise, natural bilingual email JSON giving a clear general overview grounded in these attached files (keep it brief, no exhaustive line-by-line analysis needed):\n{meta_json}"
+        "Draft a concise, natural email JSON giving a clear general overview grounded in these attached files:\n{meta_json}"
     );
     (system_prompt, user_prompt)
 }

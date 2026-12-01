@@ -6,7 +6,6 @@ export const appState = {
   manifestData: null,
   downloadCounts: {},
   inboxReceipts: [],
-  activeTab: "all",
   searchQuery: "",
   selectedFiles: new Map(),
   selectedInboxFiles: new Map(),
@@ -49,7 +48,6 @@ export function resetWorkspaceState() {
   appState.manifestData = null;
   appState.downloadCounts = {};
   appState.inboxReceipts = [];
-  appState.activeTab = "all";
   appState.searchQuery = "";
   appState.selectedFiles.clear();
   appState.selectedInboxFiles.clear();

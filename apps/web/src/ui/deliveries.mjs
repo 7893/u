@@ -121,7 +121,6 @@ function buildDeliveryRow(item, batchId, batchMeta, onRefreshStats) {
   body.appendChild(nameEl);
 
   const metaParts = [];
-  if (item.lang) metaParts.push(item.lang);
   if (item.desc) metaParts.push(item.desc);
   if (typeof item.pages === "number" && item.pages > 0) metaParts.push(`${item.pages} 页`);
   if (typeof item.bytes === "number" && item.bytes > 0) metaParts.push(fmt(item.bytes));
@@ -212,10 +211,9 @@ function buildDeliveryRow(item, batchId, batchMeta, onRefreshStats) {
 }
 
 function buildBatchCard(batch, filteredFiles, q, onRefreshStats, { forceOpen = false } = {}) {
-  const isLatest = batch.status === "latest";
   const details = document.createElement("details");
   details.className = "batch-card";
-  if (isLatest || forceOpen || !!q || appState.activeTab === "archive") details.open = true;
+  if (forceOpen || !!q) details.open = true;
 
   const summary = document.createElement("summary");
   summary.className = "batch-head";
@@ -228,17 +226,6 @@ function buildBatchCard(batch, filteredFiles, q, onRefreshStats, { forceOpen = f
   const topLine = document.createElement("div");
   topLine.className = "batch-top-line";
 
-  const statusPill = document.createElement("span");
-  statusPill.className = `batch-pill ${isLatest ? "is-latest" : "is-archive"}`;
-  statusPill.textContent = isLatest ? "最新" : "往期";
-  topLine.appendChild(statusPill);
-
-  if (batch.lang_badge) {
-    const langPill = document.createElement("span");
-    langPill.className = "batch-pill is-lang";
-    langPill.textContent = batch.lang_badge;
-    topLine.appendChild(langPill);
-  }
   if (batch.date) {
     const dateEl = document.createElement("span");
     dateEl.className = "batch-date";
@@ -327,45 +314,17 @@ function getNormalizedBatches(manifestData) {
     id: `ref:${r.path || r.name || idx}`,
     date: inferDateValue(r, fallbackDate),
     title: r.title || r.name || "共享文件",
-    status: r.status === "latest" ? "latest" : "archive",
-    lang_badge: r.lang || "",
     summary: r.desc || "",
     files: [r],
   }));
   return [...batches, ...refBatches];
 }
 
-function updateTabCounts(normalizedBatches) {
+function updateToolbarVisibility(normalizedBatches) {
   const toolbarEl = $("tray-toolbar");
-  const tabsEl = $("delivery-tabs");
-  if (!tabsEl || !appState.manifestData) return;
+  if (!toolbarEl || !appState.manifestData) return;
   const batches = normalizedBatches || getNormalizedBatches(appState.manifestData);
-  const latestCount = batches.filter((b) => b.status === "latest").length;
-  const archiveCount = batches.filter((b) => b.status !== "latest").length;
-
-  const hasAnyItems = latestCount + archiveCount > 0;
-  if (toolbarEl) toolbarEl.hidden = !hasAnyItems;
-
-  const activeCategoryMap = {
-    latest: latestCount > 0,
-    archive: archiveCount > 0,
-  };
-  if (appState.activeTab !== "all" && !activeCategoryMap[appState.activeTab]) {
-    appState.activeTab = "all";
-  }
-
-  const activeCategoryCount = Object.values(activeCategoryMap).filter(Boolean).length;
-  tabsEl.hidden = activeCategoryCount <= 1;
-
-  tabsEl.querySelectorAll(".tray-tab").forEach((btn) => {
-    const tab = btn.dataset.tab;
-    if (tab !== "all") btn.hidden = !activeCategoryMap[tab];
-    btn.classList.toggle("is-active", tab === appState.activeTab);
-    btn.setAttribute("aria-pressed", String(tab === appState.activeTab));
-    if (tab === "all") btn.textContent = "全部";
-    else if (tab === "latest") btn.textContent = latestCount > 1 ? `最新共享 (${latestCount})` : "最新共享";
-    else if (tab === "archive") btn.textContent = archiveCount ? `往期内容 (${archiveCount})` : "往期内容";
-  });
+  toolbarEl.hidden = batches.length === 0;
 }
 
 function updateWorkspaceMetrics(normalizedBatches) {
@@ -409,7 +368,7 @@ export function renderDeliveries({ onRefreshStats } = {}) {
   batchSelectBtnRefs.length = 0;
 
   const normalizedBatches = getNormalizedBatches(appState.manifestData);
-  updateTabCounts(normalizedBatches);
+  updateToolbarVisibility(normalizedBatches);
   updateWorkspaceMetrics(normalizedBatches);
 
   if (!appState.manifestData) {
@@ -428,16 +387,10 @@ export function renderDeliveries({ onRefreshStats } = {}) {
   let renderedCount = 0;
 
   const filteredBatches = [];
-  const visibleBatches = normalizedBatches.filter((b) => {
-    if (appState.activeTab === "latest") return b.status === "latest";
-    if (appState.activeTab === "archive") return b.status !== "latest";
-    return true;
-  });
-
-  for (const batch of visibleBatches) {
-    const batchMatches = matchesSearch(q, batch.title, batch.date, batch.lang_badge, batch.summary, batch.id);
+  for (const batch of normalizedBatches) {
+    const batchMatches = matchesSearch(q, batch.title, batch.date, batch.summary, batch.id);
     const files = (batch.files || []).filter(
-      (f) => batchMatches || matchesSearch(q, f.name, f.desc, f.lang, f.ext)
+      (f) => batchMatches || matchesSearch(q, f.name, f.desc, f.ext)
     );
     if (!files.length) continue;
     filteredBatches.push({ batch, files });
@@ -454,7 +407,8 @@ export function renderDeliveries({ onRefreshStats } = {}) {
   months.forEach((mGroup) => {
     const mDetails = document.createElement("details");
     mDetails.className = "month-group";
-    if (mGroup.key === defaultOpenMonthKey || !!q) {
+    const isDefaultOpenMonth = mGroup.key === defaultOpenMonthKey;
+    if (isDefaultOpenMonth || !!q) {
       mDetails.open = true;
     }
 
@@ -482,10 +436,11 @@ export function renderDeliveries({ onRefreshStats } = {}) {
     const mBody = document.createElement("div");
     mBody.className = "month-body";
     const singleInMonth = mGroup.items.length === 1;
-    for (const { batch, files } of mGroup.items) {
-      mBody.appendChild(buildBatchCard(batch, files, q, onRefreshStats, { forceOpen: singleInMonth }));
+    mGroup.items.forEach(({ batch, files }, idx) => {
+      const forceOpen = singleInMonth || (isDefaultOpenMonth && idx === 0);
+      mBody.appendChild(buildBatchCard(batch, files, q, onRefreshStats, { forceOpen }));
       renderedCount += files.length;
-    }
+    });
     mDetails.appendChild(mBody);
     frag.appendChild(mDetails);
   });
@@ -508,22 +463,7 @@ export function wireDeliveryControls({ onRefreshStats } = {}) {
   if (deliveryWired) return;
   deliveryWired = true;
 
-  const tabsEl = $("delivery-tabs");
   const searchEl = $("delivery-search");
-
-  if (tabsEl) {
-    tabsEl.addEventListener("click", (e) => {
-      const btn = e.target.closest(".tray-tab");
-      if (!btn || !btn.dataset.tab) return;
-      const nextTab = btn.dataset.tab;
-      if (nextTab !== appState.activeTab) {
-        appState.activeTab = nextTab;
-        renderDeliveries({ onRefreshStats });
-        emitTrack("tab_switch", { tab: appState.activeTab, results: lastRenderedCount });
-      }
-    });
-  }
-
   if (searchEl) {
     searchEl.addEventListener("input", () => {
       appState.searchQuery = searchEl.value || "";

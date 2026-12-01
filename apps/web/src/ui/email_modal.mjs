@@ -25,17 +25,17 @@ function setSourceBadge(source) {
   const pill = $("email-source-pill");
   if (!pill) return;
   if (source === "qwen") {
-    pill.textContent = "千问双语润色";
+    pill.textContent = "千问整理";
   } else if (source === "gemini") {
-    pill.textContent = "Gemini 双语润色";
+    pill.textContent = "Gemini 整理";
   } else if (source === "deepseek") {
-    pill.textContent = "DeepSeek 双语润色";
+    pill.textContent = "DeepSeek 整理";
   } else if (source === "cache") {
     pill.textContent = "AI 缓存";
   } else if (source === "loading") {
-    pill.textContent = "AI 润色中…";
+    pill.textContent = "AI 整理中…";
   } else {
-    pill.textContent = "双语模板";
+    pill.textContent = "智能模板";
   }
 }
 
@@ -54,7 +54,7 @@ function updateActionButtons() {
 
   if (prefetchState === "over_limit" || totalBytes > EMAIL_ATTACH_LIMIT_BYTES) {
     statusEl.classList.add("is-warn");
-    statusEl.textContent = `所选文件总计 ${fmt(totalBytes)}，超过 25 MB 直挂上限；可复制双语清单或直接调起默认邮箱。`;
+    statusEl.textContent = `所选文件总计 ${fmt(totalBytes)}，超过 25 MB 直挂上限；可复制文件清单或直接调起默认邮箱。`;
     primaryBtn.disabled = false;
     primaryBtn.textContent = "唤起默认邮箱发送清单";
     primaryBtn.dataset.mode = "mailto_only";
@@ -64,7 +64,7 @@ function updateActionButtons() {
   }
 
   if (prefetchState === "loading") {
-    statusEl.textContent = `正在预备 ${currentItems.length} 份文件 (${fmt(totalBytes)}) 并整理双语概览…`;
+    statusEl.textContent = `正在预备 ${currentItems.length} 份文件 (${fmt(totalBytes)}) 并整理邮件概览…`;
     primaryBtn.disabled = true;
     primaryBtn.textContent = "正在预备附件…";
     emlBtn.hidden = true;
@@ -93,7 +93,7 @@ function updateActionButtons() {
     mailtoBtn.hidden = false;
     mailtoBtn.textContent = "仅 mailto: 文案";
   } else {
-    statusEl.textContent = `已就绪 ${prefetchedPayloads.length} 份附件 (${fmt(totalBytes)}) · 可导出含真附件的 .eml，或调起邮箱 / 复制双语文案。`;
+    statusEl.textContent = `已就绪 ${prefetchedPayloads.length} 份附件 (${fmt(totalBytes)}) · 可导出含真附件的 .eml，或调起邮箱 / 复制邮件文案。`;
     primaryBtn.textContent = "下载带附件草稿 (.eml)";
     primaryBtn.dataset.mode = "eml";
     emlBtn.hidden = true;
@@ -290,7 +290,7 @@ export function wireEmailModal() {
           subject: subjectEl ? subjectEl.value : "",
           body: contentEl ? contentEl.value : "",
         });
-        showToast("已复制邮件标题与双语正文", "ok");
+        showToast("已复制邮件标题与正文", "ok");
       } catch (_) {
         showToast("复制失败，请手动全选复制");
       }

@@ -74,19 +74,12 @@ export function renderReceipts({ onRefreshStats, onRefreshAll } = {}) {
   left.className = "receipt-head-left";
 
   const badge = document.createElement("span");
-  badge.className = pendingCnt > 0 ? "receipt-badge has-pending" : "receipt-badge";
+  badge.className = "receipt-badge";
   badge.textContent = "已收文件";
   left.appendChild(badge);
 
   const label = document.createElement("span");
-  const suffixNote = appState.role === "admin" ? "管理" : "可发邮件";
-  if (pendingCnt > 0 && archivedCnt > 0) {
-    label.textContent = `${pendingCnt} 新上传 · ${archivedCnt} 已整理 (${suffixNote})`;
-  } else if (pendingCnt > 0) {
-    label.textContent = `${pendingCnt} 个新上传 (${suffixNote})`;
-  } else {
-    label.textContent = `共 ${archivedCnt} 个已整理 (${suffixNote})`;
-  }
+  label.textContent = appState.role === "admin" ? `共 ${receipts.length} 份（管理）` : `共 ${receipts.length} 份`;
   left.appendChild(label);
 
   const q = spaceQuerySuffix();
@@ -206,12 +199,7 @@ export function renderReceipts({ onRefreshStats, onRefreshAll } = {}) {
       if (dlCnt > 0) metaParts.push(`下载 ${dlCnt}`);
       const metaText = document.createElement("span");
       metaText.textContent = metaParts.join(" · ");
-
-      const tag = document.createElement("span");
-      const isPend = r.status === "pending";
-      tag.className = `receipt-tag ${isPend ? "is-pending" : "is-archived"}`;
-      tag.textContent = isPend ? "新上传" : "已整理";
-      meta.append(metaText, tag);
+      meta.append(metaText);
 
       const acts = document.createElement("span");
       acts.className = "receipt-actions";

@@ -29,7 +29,7 @@
       </svg>
     </div>
     <p class="drag-veil-title">松开即可加入上传队列</p>
-    <p class="drag-veil-sub">支持同时拖入多个文件 · 单文件上限 1 GB</p>
+    <p class="drag-veil-sub">支持同时拖入多个文件</p>
   </div>
 </div>
 
@@ -40,7 +40,7 @@
   <section id="view-gate" class="portal" aria-labelledby="gate-heading" hidden>
     <div class="portal-pill">
       <span class="pulse-dot" aria-hidden="true"></span>
-      <span>私密文件空间 · TLS 1.3</span>
+      <span>私密共享空间</span>
     </div>
 
     <div class="portal-emblem" aria-hidden="true">
@@ -76,17 +76,15 @@
   </section>
 
   <!-- ==========================================
-       SCREEN 2: EXECUTIVE PHARMA WORKSPACE
+       SCREEN 2: SINGLE-COLUMN WORKSPACE
        ========================================== -->
   <div id="view-ws" class="studio-wrap" hidden>
-    <!-- Top Executive Dock -->
+    <!-- Top Dock -->
     <header class="dock">
       <div class="dock-left">
         <div class="dock-status">
           <span class="pulse-dot" aria-hidden="true"></span>
           <span id="dock-brand" class="dock-brand">共享空间</span>
-          <span class="dock-sep" aria-hidden="true">·</span>
-          <span class="dock-cap">1 GB / 件</span>
         </div>
         <span id="dock-metrics" class="dock-metrics" hidden></span>
       </div>
@@ -142,7 +140,7 @@
                 <span class="desktop-only">拖拽文件至此上传，或点击添加</span>
                 <span class="mobile-only">轻触选择需要上传的文件</span>
               </h2>
-              <p class="empty-sub">支持多选任意格式 · 单文件上限 1 GB</p>
+              <p class="empty-sub">支持多选任意格式文件</p>
             </div>
           </div>
 
@@ -194,11 +192,6 @@
         </div>
 
         <div id="tray-toolbar" class="tray-toolbar">
-          <div id="delivery-tabs" class="tray-tabs" role="group" aria-label="内容分类">
-            <button type="button" class="tray-tab is-active" data-tab="all" aria-pressed="true">全部</button>
-            <button type="button" class="tray-tab" data-tab="latest" aria-pressed="false">最新共享</button>
-            <button type="button" class="tray-tab" data-tab="archive" aria-pressed="false">往期内容</button>
-          </div>
           <div class="tray-search-wrap">
             <svg class="tray-search-ico" viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <circle cx="7.2" cy="7.2" r="4.6"/>
@@ -236,23 +229,23 @@
   </div>
 </div>
 
-<!-- AI Bilingual Email Composer Overlay (Zero Page Resize) -->
+<!-- AI Email Composer Overlay (Zero Page Resize) -->
 <div id="email-modal" class="pdf-modal" role="dialog" aria-modal="true" aria-labelledby="email-modal-title" hidden>
   <div class="pdf-dialog email-dialog">
     <header class="pdf-bar">
       <div class="pdf-bar-left">
-        <span id="email-modal-title" class="pdf-title">AI 双语邮件整理</span>
-        <span id="email-source-pill" class="batch-pill is-lang">准备中</span>
+        <span id="email-modal-title" class="pdf-title">AI 邮件整理</span>
+        <span id="email-source-pill" class="batch-pill is-source">准备中</span>
       </div>
       <div class="pdf-bar-tools">
-        <button id="email-regenerate" class="pdf-tool-pill" type="button" title="调用 AI 重新润色标题与双语正文">AI 重新润色</button>
+        <button id="email-regenerate" class="pdf-tool-pill" type="button" title="调用 AI 重新整理标题与正文">AI 重新整理</button>
         <button id="email-close" class="pdf-tool-btn is-close" type="button" title="关闭 (Esc)" aria-label="关闭邮件弹窗">✕</button>
       </div>
     </header>
 
     <div class="email-body">
       <div id="email-chips" class="email-chips" aria-label="已选附件列表"></div>
-      <div id="email-status-bar" class="email-status-bar">正在准备文件并生成英文优先双语文案…</div>
+      <div id="email-status-bar" class="email-status-bar">正在准备文件并生成邮件文案…</div>
 
       <div class="email-field">
         <label class="email-label" for="email-to">
@@ -270,9 +263,9 @@
 
       <div class="email-field">
         <label class="email-label" for="email-content">
-          <span>双语正文（先英文后中文，可按需修改或复制）</span>
+          <span>邮件正文（可按需修改或复制）</span>
         </label>
-        <textarea id="email-content" class="email-textarea" placeholder="正在生成双语正文…"></textarea>
+        <textarea id="email-content" class="email-textarea" placeholder="正在生成邮件正文…"></textarea>
       </div>
     </div>
 

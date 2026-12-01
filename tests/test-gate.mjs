@@ -158,12 +158,18 @@ test("the built page contains the configured gate prefix and optional custom fon
   assert.equal(withPrefix.html.includes("email-modal"), true);
   assert.equal(withPrefix.html.includes("共享文件库"), true);
   assert.equal(withPrefix.html.includes('data-tab="reference"'), false);
+  assert.equal(withPrefix.html.includes('data-tab="archive"'), false);
+  assert.equal(withPrefix.html.includes("1 GB / 件"), false);
+  assert.equal(withPrefix.html.includes("TLS 1.3"), false);
   assert.equal(withPrefix.html.includes("批号"), false);
   assert.equal(withPrefix.js.includes("inbox-selection-bar"), true);
   assert.equal(withPrefix.js.includes("inbox-selection-delete"), true);
   assert.equal(withPrefix.js.includes("inbox-selection-download"), true);
   assert.equal(withPrefix.js.includes("inbox-selection-email"), true);
   assert.equal(withPrefix.js.includes("常用参考资料库"), false);
+  assert.equal(withPrefix.js.includes("继续投递"), false);
+  assert.equal(withPrefix.js.includes("双语润色"), false);
+  assert.equal(withPrefix.js.includes("is-lang"), false);
   assert.equal(withPrefix.css.includes("/u/fonts/"), false);
 
   const withDefault = await bundle({ U_DEPLOY_ENV_FILE: "/dev/null" });

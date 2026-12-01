@@ -121,7 +121,7 @@ export function renderQueue(uppy, onRefreshStats) {
     overallBar.classList.remove("is-active");
     overallBar.classList.add("is-done");
     overallBar.style.width = "100%";
-    btnPrimary.textContent = "上传完成 · 继续投递新文件";
+    btnPrimary.textContent = "上传完成 · 继续上传新文件";
     btnPrimary.className = "primary-upload-btn is-done";
     btnPrimary.dataset.mode = "reset";
   } else if (failedCount > 0 && pendingCount === 0) {
