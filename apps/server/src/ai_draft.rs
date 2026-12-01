@@ -1,8 +1,9 @@
 use std::collections::HashMap;
 use std::future::Future;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::pin::Pin;
 use std::process::Stdio;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Mutex;
 
 use serde::{Deserialize, Serialize};
@@ -13,6 +14,14 @@ use crate::config::AiConfig;
 
 pub const CLIENT_ATTACH_LIMIT_BYTES: u64 = 25 * 1024 * 1024;
 const DRAFT_CACHE_TTL_SECS: i64 = 900;
+const MAX_TEXT_INSPECT_BYTES: usize = 8192;
+const MAX_TEXT_EXCERPT_CHARS: usize = 2200;
+const MAX_VISUAL_FILE_BYTES: u64 = 4 * 1024 * 1024;
+const MAX_PDF_INLINE_BYTES: u64 = 2 * 1024 * 1024;
+const MAX_TOTAL_VISUAL_BYTES: usize = 6 * 1024 * 1024;
+const MAX_VISUAL_PARTS: usize = 3;
+
+static TMP_SEQ: AtomicU64 = AtomicU64::new(1);
 
 #[derive(Clone, Debug, Serialize)]
 pub struct ResolvedAttachmentMeta {
@@ -25,6 +34,40 @@ pub struct ResolvedAttachmentMeta {
     pub desc: Option<String>,
     pub lang: Option<String>,
     pub pages: Option<u64>,
+    #[serde(skip_serializing)]
+    pub disk_path: Option<PathBuf>,
+}
+
+#[derive(Clone, Debug)]
+pub struct VisualPart {
+    pub name: String,
+    pub mime: String,
+    pub base64: String,
+}
+
+#[derive(Clone, Debug, Serialize)]
+struct InspectedFileContext {
+    source_kind: String,
+    path: String,
+    name: String,
+    file_category: String,
+    bytes: u64,
+    size_human: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    dimensions: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    batch_title: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    batch_date: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    desc: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    lang: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pages: Option<u64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    content_excerpt: Option<String>,
+    visual_attached: bool,
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -83,6 +126,7 @@ pub trait DraftTransport: Send + Sync {
         ai: &'a AiConfig,
         system_prompt: &'a str,
         user_prompt: &'a str,
+        visuals: &'a [VisualPart],
     ) -> Pin<Box<dyn Future<Output = Result<String, String>> + Send + 'a>>;
 }
 
@@ -101,6 +145,66 @@ fn curl_binary() -> &'static str {
         "/usr/bin/curl"
     } else {
         "curl"
+    }
+}
+
+pub fn encode_base64(input: &[u8]) -> String {
+    const TABLE: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let mut out = String::with_capacity(input.len().div_ceil(3) * 4);
+    for chunk in input.chunks(3) {
+        let b0 = chunk[0] as usize;
+        let b1 = *chunk.get(1).unwrap_or(&0) as usize;
+        let b2 = *chunk.get(2).unwrap_or(&0) as usize;
+        let triple = (b0 << 16) | (b1 << 8) | b2;
+        out.push(TABLE[(triple >> 18) & 0x3f] as char);
+        out.push(TABLE[(triple >> 12) & 0x3f] as char);
+        if chunk.len() > 1 {
+            out.push(TABLE[(triple >> 6) & 0x3f] as char);
+        } else {
+            out.push('=');
+        }
+        if chunk.len() > 2 {
+            out.push(TABLE[triple & 0x3f] as char);
+        } else {
+            out.push('=');
+        }
+    }
+    out
+}
+
+struct TempBodyFile {
+    path: PathBuf,
+}
+
+impl TempBodyFile {
+    fn write_json(bytes: &[u8]) -> Result<Self, String> {
+        let seq = TMP_SEQ.fetch_add(1, Ordering::Relaxed);
+        let path =
+            std::env::temp_dir().join(format!("u_ai_body_{}_{}.json", std::process::id(), seq));
+        #[cfg(unix)]
+        {
+            use std::io::Write;
+            use std::os::unix::fs::OpenOptionsExt;
+            let mut f = std::fs::OpenOptions::new()
+                .write(true)
+                .create_new(true)
+                .mode(0o600)
+                .open(&path)
+                .map_err(|e| format!("create tmp body: {e}"))?;
+            f.write_all(bytes)
+                .map_err(|e| format!("write tmp body: {e}"))?;
+        }
+        #[cfg(not(unix))]
+        {
+            std::fs::write(&path, bytes).map_err(|e| format!("write tmp body: {e}"))?;
+        }
+        Ok(Self { path })
+    }
+}
+
+impl Drop for TempBodyFile {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_file(&self.path);
     }
 }
 
@@ -142,12 +246,105 @@ struct GeminiResponse {
     candidates: Vec<GeminiCandidate>,
 }
 
+pub fn build_provider_request(
+    ai: &AiConfig,
+    system_prompt: &str,
+    user_prompt: &str,
+    visuals: &[VisualPart],
+) -> (String, serde_json::Value) {
+    let has_images = visuals.iter().any(|v| v.mime.starts_with("image/"));
+    if ai.provider == "gemini" {
+        let active_model = if !visuals.is_empty() && !ai.vision_model.is_empty() {
+            &ai.vision_model
+        } else {
+            &ai.model
+        };
+        let endpoint = if std::env::var("U_AI_ENDPOINT")
+            .ok()
+            .filter(|v| !v.is_empty())
+            .is_some()
+        {
+            ai.endpoint.clone()
+        } else {
+            format!(
+                "https://generativelanguage.googleapis.com/v1beta/models/{active_model}:generateContent"
+            )
+        };
+        let mut parts = Vec::with_capacity(1 + visuals.len() * 2);
+        parts.push(serde_json::json!({ "text": user_prompt }));
+        for v in visuals {
+            parts.push(serde_json::json!({ "text": format!("Attachment file: {}", v.name) }));
+            parts.push(serde_json::json!({
+                "inlineData": {
+                    "mimeType": v.mime,
+                    "data": v.base64
+                }
+            }));
+        }
+        let payload = serde_json::json!({
+            "systemInstruction": { "parts": [{ "text": system_prompt }] },
+            "contents": [{ "role": "user", "parts": parts }],
+            "generationConfig": {
+                "temperature": 0.25,
+                "responseMimeType": "application/json"
+            }
+        });
+        return (endpoint, payload);
+    }
+
+    // Qwen (DashScope OpenAI-compatible) & DeepSeek
+    let supports_image_url = ai.provider == "qwen";
+    let image_parts: Vec<&VisualPart> = visuals
+        .iter()
+        .filter(|v| v.mime.starts_with("image/"))
+        .collect();
+    let use_vision_model = supports_image_url && has_images && !ai.vision_model.is_empty();
+    let model = if use_vision_model {
+        &ai.vision_model
+    } else {
+        &ai.model
+    };
+
+    let user_content = if use_vision_model && !image_parts.is_empty() {
+        let mut arr = Vec::with_capacity(1 + image_parts.len() * 2);
+        for img in &image_parts {
+            arr.push(
+                serde_json::json!({ "type": "text", "text": format!("Image file: {}", img.name) }),
+            );
+            arr.push(serde_json::json!({
+                "type": "image_url",
+                "image_url": {
+                    "url": format!("data:{};base64,{}", img.mime, img.base64)
+                }
+            }));
+        }
+        arr.push(serde_json::json!({ "type": "text", "text": user_prompt }));
+        serde_json::Value::Array(arr)
+    } else {
+        serde_json::Value::String(user_prompt.to_string())
+    };
+
+    let mut payload = serde_json::json!({
+        "model": model,
+        "temperature": 0.25,
+        "messages": [
+            { "role": "system", "content": system_prompt },
+            { "role": "user", "content": user_content }
+        ]
+    });
+    if !use_vision_model {
+        payload["response_format"] = serde_json::json!({ "type": "json_object" });
+    }
+    (ai.endpoint.clone(), payload)
+}
+
 impl DraftTransport for CurlDraftTransport {
     fn complete<'a>(
         &'a self,
         ai: &'a AiConfig,
         system_prompt: &'a str,
         user_prompt: &'a str,
+        visuals: &'a [VisualPart],
     ) -> Pin<Box<dyn Future<Output = Result<String, String>> + Send + 'a>> {
         Box::pin(async move {
             let api_key = ai
@@ -157,36 +354,19 @@ impl DraftTransport for CurlDraftTransport {
                 .filter(|s| !s.is_empty())
                 .ok_or_else(|| "missing AI API key".to_string())?;
 
-            let safe_url = sanitize_cfg_token(&ai.endpoint);
+            let (target_url, payload) =
+                build_provider_request(ai, system_prompt, user_prompt, visuals);
+            let safe_url = sanitize_cfg_token(&target_url);
             let safe_key = sanitize_cfg_token(api_key);
             if !safe_url.starts_with("https://") && !safe_url.starts_with("http://") {
                 return Err("invalid AI endpoint".to_string());
             }
 
-            let is_gemini = ai.provider == "gemini";
-            let payload = if is_gemini {
-                serde_json::json!({
-                    "systemInstruction": { "parts": [{ "text": system_prompt }] },
-                    "contents": [{ "role": "user", "parts": [{ "text": user_prompt }] }],
-                    "generationConfig": {
-                        "temperature": 0.25,
-                        "responseMimeType": "application/json"
-                    }
-                })
-            } else {
-                serde_json::json!({
-                    "model": ai.model,
-                    "temperature": 0.25,
-                    "response_format": { "type": "json_object" },
-                    "messages": [
-                        { "role": "system", "content": system_prompt },
-                        { "role": "user", "content": user_prompt }
-                    ]
-                })
-            };
-            let body_json = serde_json::to_string(&payload).map_err(|e| e.to_string())?;
+            let body_bytes = serde_json::to_vec(&payload).map_err(|e| e.to_string())?;
+            let tmp_body = TempBodyFile::write_json(&body_bytes)?;
 
-            // Keep API key off argv completely by supplying curl config through stdin (-K -).
+            let is_gemini = ai.provider == "gemini";
+            // Keep API key off argv and disk by supplying curl config strictly through stdin (-K -).
             let auth_header = if is_gemini {
                 format!("header = \"x-goog-api-key: {safe_key}\"")
             } else {
@@ -204,8 +384,8 @@ impl DraftTransport for CurlDraftTransport {
                 .arg("POST")
                 .arg("-K")
                 .arg("-")
-                .arg("--data-raw")
-                .arg(&body_json)
+                .arg("--data-binary")
+                .arg(format!("@{}", tmp_body.path.display()))
                 .stdin(Stdio::piped())
                 .stdout(Stdio::piped())
                 .stderr(Stdio::piped())
@@ -224,6 +404,7 @@ impl DraftTransport for CurlDraftTransport {
                 .wait_with_output()
                 .await
                 .map_err(|e| format!("wait curl: {e}"))?;
+            drop(tmp_body);
             if !out.status.success() {
                 let err_txt = String::from_utf8_lossy(&out.stderr);
                 return Err(format!("curl failed ({}): {}", out.status, err_txt.trim()));
@@ -240,16 +421,294 @@ impl DraftTransport for CurlDraftTransport {
                     .ok_or_else(|| "empty gemini response".to_string())
             } else {
                 let parsed: OpenAiResponse =
-                    serde_json::from_str(&raw).map_err(|e| format!("deepseek parse: {e}"))?;
+                    serde_json::from_str(&raw).map_err(|e| format!("ai parse: {e}"))?;
                 parsed
                     .choices
                     .into_iter()
                     .find_map(|c| c.message)
                     .and_then(|m| m.content)
-                    .ok_or_else(|| "empty deepseek response".to_string())
+                    .ok_or_else(|| "empty ai response".to_string())
             }
         })
     }
+}
+
+fn extension_lower(name: &str) -> String {
+    name.rsplit_once('.')
+        .map(|(_, ext)| ext.trim().to_ascii_lowercase())
+        .unwrap_or_default()
+}
+
+fn classify_file_category(name: &str) -> (&'static str, Option<&'static str>) {
+    match extension_lower(name).as_str() {
+        "png" => ("image", Some("image/png")),
+        "jpg" | "jpeg" => ("image", Some("image/jpeg")),
+        "webp" => ("image", Some("image/webp")),
+        "gif" => ("image", Some("image/gif")),
+        "bmp" => ("image", Some("image/bmp")),
+        "svg" => ("image", None),
+        "pdf" => ("pdf", Some("application/pdf")),
+        "txt" | "md" | "markdown" | "csv" | "json" | "xml" | "yaml" | "yml" | "log" | "html"
+        | "htm" => ("text", None),
+        "doc" | "docx" | "xls" | "xlsx" | "ppt" | "pptx" | "rtf" => ("document", None),
+        "zip" | "tar" | "gz" | "7z" | "rar" => ("archive", None),
+        _ => ("other", None),
+    }
+}
+
+pub fn detect_image_dimensions(bytes: &[u8]) -> Option<(u32, u32)> {
+    // PNG: 8-byte signature + IHDR width/height at offsets 16..24
+    if bytes.len() >= 24 && &bytes[0..8] == b"\x89PNG\r\n\x1a\n" && &bytes[12..16] == b"IHDR" {
+        let w = u32::from_be_bytes([bytes[16], bytes[17], bytes[18], bytes[19]]);
+        let h = u32::from_be_bytes([bytes[20], bytes[21], bytes[22], bytes[23]]);
+        if w > 0 && h > 0 {
+            return Some((w, h));
+        }
+    }
+    // GIF: "GIF87a" / "GIF89a" + little-endian u16 w/h
+    if bytes.len() >= 10 && (&bytes[0..6] == b"GIF87a" || &bytes[0..6] == b"GIF89a") {
+        let w = u16::from_le_bytes([bytes[6], bytes[7]]) as u32;
+        let h = u16::from_le_bytes([bytes[8], bytes[9]]) as u32;
+        if w > 0 && h > 0 {
+            return Some((w, h));
+        }
+    }
+    // JPEG: scan SOF markers
+    if bytes.len() >= 4 && bytes[0] == 0xff && bytes[1] == 0xd8 {
+        let mut i = 2usize;
+        while i + 9 < bytes.len() {
+            if bytes[i] != 0xff {
+                i += 1;
+                continue;
+            }
+            let marker = bytes[i + 1];
+            if marker == 0xff {
+                i += 1;
+                continue;
+            }
+            if marker == 0xd9 || marker == 0xda {
+                break;
+            }
+            if marker == 0xc0 || marker == 0xc1 || marker == 0xc2 {
+                let h = u16::from_be_bytes([bytes[i + 5], bytes[i + 6]]) as u32;
+                let w = u16::from_be_bytes([bytes[i + 7], bytes[i + 8]]) as u32;
+                if w > 0 && h > 0 {
+                    return Some((w, h));
+                }
+                break;
+            }
+            if i + 4 >= bytes.len() {
+                break;
+            }
+            let seg_len = u16::from_be_bytes([bytes[i + 2], bytes[i + 3]]) as usize;
+            if seg_len < 2 {
+                break;
+            }
+            i = i.saturating_add(2 + seg_len);
+        }
+    }
+    // WebP RIFF container (VP8X / VP8 / VP8L)
+    if bytes.len() >= 30 && &bytes[0..4] == b"RIFF" && &bytes[8..12] == b"WEBP" {
+        if &bytes[12..16] == b"VP8X" {
+            let w = 1 + (u32::from_le_bytes([bytes[24], bytes[25], bytes[26], 0]));
+            let h = 1 + (u32::from_le_bytes([bytes[27], bytes[28], bytes[29], 0]));
+            return Some((w, h));
+        }
+        if &bytes[12..16] == b"VP8 " && &bytes[23..26] == b"\x9d\x01\x2a" {
+            let w = (u16::from_le_bytes([bytes[26], bytes[27]]) & 0x3fff) as u32;
+            let h = (u16::from_le_bytes([bytes[28], bytes[29]]) & 0x3fff) as u32;
+            if w > 0 && h > 0 {
+                return Some((w, h));
+            }
+        }
+    }
+    None
+}
+
+fn sanitize_excerpt(raw: &str) -> Option<String> {
+    let cleaned: String = raw
+        .chars()
+        .map(|c| {
+            if c == '\r' || c == '\t' {
+                ' '
+            } else if c == '\n' || !c.is_control() {
+                c
+            } else {
+                ' '
+            }
+        })
+        .collect();
+    let trimmed = cleaned.trim();
+    if trimmed.is_empty() {
+        return None;
+    }
+    Some(trimmed.chars().take(MAX_TEXT_EXCERPT_CHARS).collect())
+}
+
+fn extract_pdf_title_or_subject(bytes: &[u8]) -> Option<String> {
+    let text = String::from_utf8_lossy(bytes);
+    let mut parts = Vec::new();
+    for tag in ["/Title (", "/Subject ("] {
+        if let Some(pos) = text.find(tag) {
+            let rest = &text[pos + tag.len()..];
+            if let Some(end) = rest.find(')') {
+                let candidate = rest[..end].trim();
+                if !candidate.is_empty()
+                    && candidate.chars().all(|c| !c.is_control())
+                    && candidate.len() <= 160
+                {
+                    parts.push(candidate.to_string());
+                }
+            }
+        }
+    }
+    if parts.is_empty() {
+        None
+    } else {
+        Some(parts.join(" · "))
+    }
+}
+
+async fn try_pdftotext(path: &Path) -> Option<String> {
+    let bin = if Path::new("/usr/local/bin/pdftotext").is_file() {
+        "/usr/local/bin/pdftotext"
+    } else if Path::new("/usr/bin/pdftotext").is_file() {
+        "/usr/bin/pdftotext"
+    } else {
+        return None;
+    };
+    let mut cmd = Command::new(bin);
+    cmd.arg("-f")
+        .arg("1")
+        .arg("-l")
+        .arg("2")
+        .arg("-nopgbrk")
+        .arg(path)
+        .arg("-")
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null());
+    let out = tokio::time::timeout(std::time::Duration::from_secs(3), cmd.output())
+        .await
+        .ok()?
+        .ok()?;
+    if !out.status.success() {
+        return None;
+    }
+    let slice = &out.stdout[..out.stdout.len().min(MAX_TEXT_INSPECT_BYTES)];
+    sanitize_excerpt(&String::from_utf8_lossy(slice))
+}
+
+async fn inspect_attachments(
+    ai: &AiConfig,
+    items: &[ResolvedAttachmentMeta],
+) -> (Vec<InspectedFileContext>, Vec<VisualPart>) {
+    let mut inspected = Vec::with_capacity(items.len());
+    let mut visuals = Vec::new();
+    let mut visual_budget_used = 0usize;
+
+    let provider_supports_images = ai.provider == "qwen" || ai.provider == "gemini";
+    let provider_supports_pdf_inline = ai.provider == "gemini";
+    let has_api_key = ai
+        .api_key
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .is_some();
+
+    for item in items {
+        let (file_category, mime_opt) = classify_file_category(&item.name);
+        let mut dimensions = None;
+        let mut content_excerpt = None;
+        let mut visual_attached = false;
+
+        if let Some(ref disk_path) = item.disk_path {
+            if file_category == "image" {
+                if let Ok(raw) = tokio::fs::read(disk_path).await {
+                    if let Some((w, h)) = detect_image_dimensions(&raw) {
+                        dimensions = Some(format!("{w}x{h}"));
+                    }
+                    if has_api_key
+                        && provider_supports_images
+                        && visuals.len() < MAX_VISUAL_PARTS
+                        && item.bytes > 0
+                        && item.bytes <= MAX_VISUAL_FILE_BYTES
+                    {
+                        if let Some(mime) = mime_opt {
+                            if visual_budget_used + raw.len() <= MAX_TOTAL_VISUAL_BYTES {
+                                visual_budget_used += raw.len();
+                                visuals.push(VisualPart {
+                                    name: item.name.clone(),
+                                    mime: mime.to_string(),
+                                    base64: encode_base64(&raw),
+                                });
+                                visual_attached = true;
+                            }
+                        }
+                    }
+                }
+            } else if file_category == "text" {
+                if let Ok(mut f) = tokio::fs::File::open(disk_path).await {
+                    use tokio::io::AsyncReadExt;
+                    let mut buf = vec![0u8; MAX_TEXT_INSPECT_BYTES];
+                    if let Ok(n) = f.read(&mut buf).await {
+                        buf.truncate(n);
+                        content_excerpt = sanitize_excerpt(&String::from_utf8_lossy(&buf));
+                    }
+                }
+            } else if file_category == "pdf" {
+                if let Some(txt) = try_pdftotext(disk_path).await {
+                    content_excerpt = Some(txt);
+                } else if let Ok(mut f) = tokio::fs::File::open(disk_path).await {
+                    use tokio::io::AsyncReadExt;
+                    let mut head = vec![0u8; 32768];
+                    if let Ok(n) = f.read(&mut head).await {
+                        head.truncate(n);
+                        content_excerpt = extract_pdf_title_or_subject(&head);
+                    }
+                }
+                if !visual_attached
+                    && content_excerpt.is_none()
+                    && has_api_key
+                    && provider_supports_pdf_inline
+                    && visuals.len() < MAX_VISUAL_PARTS
+                    && item.bytes > 0
+                    && item.bytes <= MAX_PDF_INLINE_BYTES
+                {
+                    if let Ok(raw) = tokio::fs::read(disk_path).await {
+                        if visual_budget_used + raw.len() <= MAX_TOTAL_VISUAL_BYTES {
+                            visual_budget_used += raw.len();
+                            visuals.push(VisualPart {
+                                name: item.name.clone(),
+                                mime: "application/pdf".to_string(),
+                                base64: encode_base64(&raw),
+                            });
+                            visual_attached = true;
+                        }
+                    }
+                }
+            }
+        }
+
+        inspected.push(InspectedFileContext {
+            source_kind: item.kind.clone(),
+            path: item.path.clone(),
+            name: item.name.clone(),
+            file_category: file_category.to_string(),
+            bytes: item.bytes,
+            size_human: format_bytes_human(item.bytes),
+            dimensions,
+            batch_title: item.batch_title.clone(),
+            batch_date: item.batch_date.clone(),
+            desc: item.desc.clone(),
+            lang: item.lang.clone(),
+            pages: item.pages,
+            content_excerpt,
+            visual_attached,
+        });
+    }
+
+    (inspected, visuals)
 }
 
 fn humanize_filename(raw: &str) -> String {
@@ -278,6 +737,10 @@ pub fn build_fallback_draft(
     total_bytes: u64,
     over_attach_limit: bool,
 ) -> DraftOutput {
+    let all_images = !items.is_empty()
+        && items
+            .iter()
+            .all(|i| classify_file_category(&i.name).0 == "image");
     let batch_titles: Vec<String> =
         items
             .iter()
@@ -294,17 +757,19 @@ pub fn build_fallback_draft(
         let clean = humanize_filename(&item.name);
         if let Some(bt) = &item.batch_title {
             format!("{clean} ({bt})")
+        } else if all_images {
+            format!("{clean} | 图片分享")
         } else {
             clean
         }
     } else if batch_titles.len() == 1 {
         format!("{} ({} files)", batch_titles[0], items.len())
+    } else if all_images {
+        let first = humanize_filename(&items[0].name);
+        format!("{first} & {} images | 图片分享", items.len() - 1)
     } else {
         let first = humanize_filename(&items[0].name);
-        format!(
-            "{first} & {} related documents | 相关文档交付",
-            items.len() - 1
-        )
+        format!("{first} & {} related files | 共享文件", items.len() - 1)
     };
 
     let mut en_lines = Vec::with_capacity(items.len());
@@ -339,30 +804,41 @@ pub fn build_fallback_draft(
         ));
     }
 
+    let noun_en = if all_images {
+        if items.len() == 1 {
+            "image"
+        } else {
+            "images"
+        }
+    } else if items.len() == 1 {
+        "file"
+    } else {
+        "files"
+    };
+    let noun_zh = if all_images { "图片" } else { "文件" };
+
     let en_intro = if over_attach_limit {
         format!(
-            "Dear Colleagues,\n\nPlease find the document list below for your review and retrieval from our secure file portal (total size {} exceeds standard direct email attachment limits):\n\n{}\n\nBest regards,",
+            "Hi,\n\nPlease find the {noun_en} details below for retrieval from the shared space (total size {} exceeds standard email attachment limits):\n\n{}\n\nBest regards,",
             format_bytes_human(total_bytes),
             en_lines.join("\n")
         )
     } else {
         format!(
-            "Dear Colleagues,\n\nPlease find attached the following {} for your review:\n\n{}\n\nShould you require any additional information, please let us know.\n\nBest regards,",
-            if items.len() == 1 { "document" } else { "documents" },
+            "Hi,\n\nPlease find attached the following {noun_en}:\n\n{}\n\nPlease let me know if you need anything else.\n\nBest regards,",
             en_lines.join("\n")
         )
     };
 
     let zh_intro = if over_attach_limit {
         format!(
-            "您好：\n\n以下文件清单供查收（总计 {}，超过常规邮件附件上限，请通过安全共享空间获取下载）：\n\n{}\n\n顺颂商祺！",
+            "您好：\n\n以下{noun_zh}总计 {}，超过常规邮件附件上限，请通过安全共享空间获取下载：\n\n{}\n\n祝好！",
             format_bytes_human(total_bytes),
             zh_lines.join("\n")
         )
     } else {
         format!(
-            "您好：\n\n随信附上以下{}供查阅：\n\n{}\n\n如有任何需要补充的信息，请随时联系。\n\n顺颂商祺！",
-            if items.len() == 1 { "文件" } else { "文件材料" },
+            "您好：\n\n随信附上以下{noun_zh}请查收：\n\n{}\n\n如有需要请随时沟通。\n\n祝好！",
             zh_lines.join("\n")
         )
     };
@@ -391,7 +867,11 @@ pub fn parse_llm_draft(raw: &str) -> Option<(String, String)> {
     } else {
         trimmed
     };
-    let parsed: LlmJsonDraft = serde_json::from_str(unwrapped).ok()?;
+    let parsed: LlmJsonDraft = serde_json::from_str(unwrapped).ok().or_else(|| {
+        let start = unwrapped.find('{')?;
+        let end = unwrapped.rfind('}')?;
+        serde_json::from_str(&unwrapped[start..=end]).ok()
+    })?;
     let subject = parsed
         .subject?
         .replace(['\r', '\n'], " ")
@@ -407,6 +887,7 @@ pub fn parse_llm_draft(raw: &str) -> Option<(String, String)> {
 }
 
 pub fn build_cache_key(
+    provider: &str,
     space_id: &str,
     items: &[ResolvedAttachmentMeta],
     over_limit: bool,
@@ -417,10 +898,38 @@ pub fn build_cache_key(
         .collect();
     keys.sort();
     format!(
-        "{space_id}|{}|{}",
+        "{provider}|{space_id}|{}|{}",
         if over_limit { 1 } else { 0 },
         keys.join(",")
     )
+}
+
+fn build_email_prompts(
+    inspected: &[InspectedFileContext],
+    total_bytes: u64,
+    over_attach_limit: bool,
+) -> (&'static str, String) {
+    let system_prompt = "You are a sharp, thoughtful executive email assistant drafting bilingual emails strictly tailored to the actual attached files.\n\
+Always respond ONLY with valid JSON: {\"subject\": \"...\", \"body\": \"...\"}.\n\
+Critical Rules:\n\
+1. ADAPT STRICTLY TO THE FILE'S REAL TOPIC & CONTENT: Inspect file_category, name, visual image content (if attached), content_excerpt, batch_title, and desc carefully.\n\
+   - If the attachment is a drawing, artwork, design, sketch, screenshot, or photo (file_category = \"image\"), write naturally about sharing that image/artwork and concisely describe what is actually shown (if visual_attached is true) or its filename/dimensions — NEVER invent business, pharmaceutical, GMP, batch, regulatory, or unrelated claims!\n\
+   - If the attachment is a text/note/markdown/CSV/code/general PDF, summarize ONLY the genuine subject visible in its content_excerpt/title.\n\
+   - ONLY adopt Pharmaceutical RA/GMP terminology when the metadata or content_excerpt actually pertains to pharmaceutical batches/COA/regulatory documents.\n\
+2. Subject: Transform raw filenames (removing upload dates/hex prefixes/underscores) into a clear, natural title reflecting what is actually being sent (optionally with a concise English | Chinese suffix).\n\
+3. Body: STRICTLY bilingual — write the natural professional English section FIRST, then a blank line and \"---\", then the corresponding natural Chinese section. List the attached filenames clearly.\n\
+4. Never fabricate details not present in the attached content or metadata.\n\
+5. If over_attach_limit is true, state in both English and Chinese that the total size exceeds email attachment limits and ask the recipient to download from the shared space.";
+
+    let meta_json = serde_json::json!({
+        "total_bytes": total_bytes,
+        "total_human": format_bytes_human(total_bytes),
+        "over_attach_limit": over_attach_limit,
+        "files": inspected,
+    });
+    let user_prompt =
+        format!("Draft the email JSON strictly grounded in these attached files:\n{meta_json}");
+    (system_prompt, user_prompt)
 }
 
 pub async fn generate_email_draft(
@@ -433,7 +942,7 @@ pub async fn generate_email_draft(
     now: i64,
 ) -> DraftOutput {
     let over_attach_limit = total_bytes > CLIENT_ATTACH_LIMIT_BYTES;
-    let cache_key = build_cache_key(space_id, items, over_attach_limit);
+    let cache_key = build_cache_key(&ai.provider, space_id, items, over_attach_limit);
     if let Some(hit) = cache.get(&cache_key, now) {
         return hit;
     }
@@ -448,23 +957,14 @@ pub async fn generate_email_draft(
         return build_fallback_draft(items, total_bytes, over_attach_limit);
     }
 
-    let system_prompt = "You are an expert Pharmaceutical Regulatory Affairs (RA) & GMP QA assistant drafting formal bilingual document-sharing emails.\n\
-Always respond ONLY with valid JSON: {\"subject\": \"...\", \"body\": \"...\"}.\n\
-Rules:\n\
-1. Subject: Transform raw filenames (removing upload dates/hex prefixes/underscores) into a concise, polished, scannable title that clearly identifies product/dossier/batch numbers (e.g., \"Ambroxol HCl 10 mg/spray (Batches 25559Z & 25560Z) – GMP Release Certificate & COA\"). Include a short bilingual suffix or clear dual reference when helpful.\n\
-2. Body: STRICTLY bilingual — write the polished professional English section FIRST, then a blank line and \"---\", then the corresponding concise professional Chinese section.\n\
-3. List all selected files clearly with clean names/descriptions and batch numbers without inventing any facts, numbers, or claims not present in the metadata.\n\
-4. If over_attach_limit is true, explicitly state in both English and Chinese that total size exceeds email attachment limits and instruct the recipient to retrieve the files via the portal link.";
+    let (inspected, visuals) = inspect_attachments(ai, items).await;
+    let (system_prompt, user_prompt) =
+        build_email_prompts(&inspected, total_bytes, over_attach_limit);
 
-    let meta_json = serde_json::json!({
-        "total_bytes": total_bytes,
-        "total_human": format_bytes_human(total_bytes),
-        "over_attach_limit": over_attach_limit,
-        "files": items,
-    });
-    let user_prompt = format!("Draft the email JSON for these verified files:\n{meta_json}");
-
-    match transport.complete(ai, system_prompt, &user_prompt).await {
+    match transport
+        .complete(ai, system_prompt, &user_prompt, &visuals)
+        .await
+    {
         Ok(raw) => {
             if let Some((subject, body)) = parse_llm_draft(&raw) {
                 let output = DraftOutput {
@@ -478,9 +978,16 @@ Rules:\n\
                 cache.insert(cache_key, output.clone(), now);
                 output
             } else {
+                eprintln!(
+                    "ai_draft parse fallback ({}): invalid JSON payload",
+                    ai.provider
+                );
                 build_fallback_draft(items, total_bytes, over_attach_limit)
             }
         }
-        Err(_) => build_fallback_draft(items, total_bytes, over_attach_limit),
+        Err(err) => {
+            eprintln!("ai_draft transport fallback ({}): {err}", ai.provider);
+            build_fallback_draft(items, total_bytes, over_attach_limit)
+        }
     }
 }

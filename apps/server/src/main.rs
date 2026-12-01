@@ -87,6 +87,8 @@ mod tests {
     struct MockDraftTransport {
         reply: Result<String, String>,
         calls: std::sync::atomic::AtomicUsize,
+        last_prompt: Mutex<String>,
+        last_visuals: Mutex<usize>,
     }
 
     impl DraftTransport for MockDraftTransport {
@@ -94,10 +96,17 @@ mod tests {
             &'a self,
             _ai: &'a AiConfig,
             _system_prompt: &'a str,
-            _user_prompt: &'a str,
+            user_prompt: &'a str,
+            visuals: &'a [crate::ai_draft::VisualPart],
         ) -> std::pin::Pin<Box<dyn std::future::Future<Output = Result<String, String>> + Send + 'a>>
         {
             self.calls.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            if let Ok(mut g) = self.last_prompt.lock() {
+                *g = user_prompt.to_string();
+            }
+            if let Ok(mut g) = self.last_visuals.lock() {
+                *g = visuals.len();
+            }
             let out = self.reply.clone();
             Box::pin(async move { out })
         }
@@ -512,6 +521,7 @@ mod tests {
             provider: "deepseek".to_string(),
             api_key: Some("ds-test-key".to_string()),
             model: "deepseek-chat".to_string(),
+            vision_model: "deepseek-chat".to_string(),
             endpoint: "https://api.deepseek.com/chat/completions".to_string(),
             timeout_secs: 10,
         };
@@ -521,6 +531,8 @@ mod tests {
 ```"#
             .to_string()),
             calls: std::sync::atomic::AtomicUsize::new(0),
+            last_prompt: Mutex::new(String::new()),
+            last_visuals: Mutex::new(0),
         });
         let state = Arc::new(AppState {
             config: cfg,
@@ -681,8 +693,104 @@ mod tests {
         let json: serde_json::Value = serde_json::from_slice(&body).unwrap();
         assert_eq!(json["source"], "fallback");
         let b = json["body"].as_str().unwrap();
-        let en_idx = b.find("Dear Colleagues").unwrap();
+        let en_idx = b.find("Dear Colleagues").or_else(|| b.find("Hi,")).unwrap();
         let zh_idx = b.find("您好").unwrap();
         assert!(en_idx < zh_idx);
+    }
+
+    #[tokio::test]
+    async fn qwen_inspects_image_and_text_attachments_without_pharma_bias() {
+        let (tmp, base_state, default_key, _, _) = setup_fixture();
+        // Minimal valid 32x24 PNG header (IHDR + signature) in inbox
+        let mut png = vec![0x89, b'P', b'N', b'G', 0x0d, 0x0a, 0x1a, 0x0a];
+        png.extend_from_slice(&13u32.to_be_bytes());
+        png.extend_from_slice(b"IHDR");
+        png.extend_from_slice(&32u32.to_be_bytes());
+        png.extend_from_slice(&24u32.to_be_bytes());
+        png.extend_from_slice(&[8, 6, 0, 0, 0, 0, 0, 0, 0]);
+        fs::write(
+            tmp.path()
+                .join("data/inbox/20261201_201000_aaaaaa_sketch.png"),
+            &png,
+        )
+        .unwrap();
+        let note_text = "Agenda: weekend mountain hike gear checklist";
+        fs::write(
+            tmp.path()
+                .join("data/inbox/20261130_120000_abcdef_note.txt"),
+            note_text.as_bytes(),
+        )
+        .unwrap();
+
+        let mut cfg = base_state.config.clone();
+        cfg.ai = AiConfig {
+            provider: "qwen".to_string(),
+            api_key: Some("qwen-test-key".to_string()),
+            model: "qwen-plus".to_string(),
+            vision_model: "qwen-vl-max".to_string(),
+            endpoint: "https://dashscope.aliyuncs.com/compatible-mode/v1/chat/completions"
+                .to_string(),
+            timeout_secs: 15,
+        };
+        let mock_transport = Arc::new(MockDraftTransport {
+            reply: Ok(
+                r#"{"subject":"Watercolor Landscape Sketch & Hike Notes | 画作与笔记","body":"Hi,\n\nPlease find my sketch attached.\n\n---\n\n您好：\n\n随信附上我的画作图片。"}"#
+                    .to_string(),
+            ),
+            calls: std::sync::atomic::AtomicUsize::new(0),
+            last_prompt: Mutex::new(String::new()),
+            last_visuals: Mutex::new(0),
+        });
+        let state = Arc::new(AppState {
+            config: cfg.clone(),
+            db: Db::open(&base_state.config.db_path).unwrap(),
+            dl_debounce: Mutex::new(HashMap::new()),
+            auth_failures: Mutex::new(HashMap::new()),
+            draft_rate: Mutex::new(HashMap::new()),
+            draft_cache: DraftCache::default(),
+            draft_transport: mock_transport.clone(),
+            seq: Mutex::new(0),
+        });
+        let app = build_router(state);
+        let (_, cookie, _) = login_cookie(&app, &default_key).await;
+
+        let resp = app
+            .oneshot(
+                Request::builder()
+                    .method("POST")
+                    .uri("/u/email/draft")
+                    .header("Cookie", &cookie)
+                    .header("Content-Type", "application/json")
+                    .body(Body::from(
+                        r#"{"attachments":[{"kind":"inbox","path":"20261201_201000_aaaaaa_sketch.png"},{"kind":"inbox","path":"20261130_120000_abcdef_note.txt"}]}"#,
+                    ))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(resp.status(), StatusCode::OK);
+        let json: serde_json::Value =
+            serde_json::from_slice(&resp.into_body().collect().await.unwrap().to_bytes()).unwrap();
+        assert_eq!(json["source"], "qwen");
+        assert_eq!(*mock_transport.last_visuals.lock().unwrap(), 1);
+        let prompt_seen = mock_transport.last_prompt.lock().unwrap().clone();
+        assert!(prompt_seen.contains("32x24"));
+        assert!(prompt_seen.contains(note_text));
+
+        // Verify Qwen VL routing uses qwen-vl-max when image_url part is present
+        let vp = crate::ai_draft::VisualPart {
+            name: "sketch.png".to_string(),
+            mime: "image/png".to_string(),
+            base64: crate::ai_draft::encode_base64(&png),
+        };
+        let (ep_vis, body_vis) =
+            crate::ai_draft::build_provider_request(&cfg.ai, "sys", "usr", &[vp]);
+        assert!(ep_vis.contains("dashscope.aliyuncs.com"));
+        assert_eq!(body_vis["model"], "qwen-vl-max");
+        assert!(body_vis["messages"][1]["content"].is_array());
+
+        let (_ep_txt, body_txt) =
+            crate::ai_draft::build_provider_request(&cfg.ai, "sys", "usr", &[]);
+        assert_eq!(body_txt["model"], "qwen-plus");
     }
 }

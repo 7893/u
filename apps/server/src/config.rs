@@ -30,6 +30,7 @@ pub struct AiConfig {
     pub provider: String,
     pub api_key: Option<String>,
     pub model: String,
+    pub vision_model: String,
     pub endpoint: String,
     pub timeout_secs: u64,
 }
@@ -407,47 +408,53 @@ impl Config {
             .unwrap_or_default()
             .trim()
             .to_ascii_lowercase();
+        let qwen_key = get_val("DASHSCOPE_API_KEY").or_else(|| get_val("QWEN_API_KEY"));
         let deepseek_key = get_val("DEEPSEEK_API_KEY");
         let gemini_key = get_val("GEMINI_API_KEY");
         let explicit_key = get_val("U_AI_API_KEY");
         let ai_provider = match ai_provider_raw.as_str() {
+            "qwen" | "dashscope" | "tongyi" => "qwen".to_string(),
             "gemini" => "gemini".to_string(),
             "deepseek" => "deepseek".to_string(),
-            _ if explicit_key.is_some() || deepseek_key.is_some() => "deepseek".to_string(),
+            _ if qwen_key.is_some() => "qwen".to_string(),
             _ if gemini_key.is_some() => "gemini".to_string(),
-            _ => "deepseek".to_string(),
+            _ if explicit_key.is_some() || deepseek_key.is_some() => "deepseek".to_string(),
+            _ => "qwen".to_string(),
         };
-        let ai_api_key = explicit_key.or_else(|| {
-            if ai_provider == "gemini" {
-                gemini_key.or(deepseek_key)
-            } else {
-                deepseek_key.or(gemini_key)
-            }
+        let ai_api_key = explicit_key.or(match ai_provider.as_str() {
+            "qwen" => qwen_key,
+            "gemini" => gemini_key,
+            _ => deepseek_key,
         });
-        let ai_model = get_val("U_AI_MODEL").unwrap_or_else(|| {
-            if ai_provider == "gemini" {
-                "gemini-2.5-flash".to_string()
-            } else {
-                "deepseek-chat".to_string()
-            }
+        let ai_model = get_val("U_AI_MODEL").unwrap_or_else(|| match ai_provider.as_str() {
+            "qwen" => "qwen-plus".to_string(),
+            "gemini" => "gemini-flash-latest".to_string(),
+            _ => "deepseek-chat".to_string(),
         });
-        let ai_endpoint = get_val("U_AI_ENDPOINT").unwrap_or_else(|| {
-            if ai_provider == "gemini" {
-                format!(
-                    "https://generativelanguage.googleapis.com/v1beta/models/{ai_model}:generateContent"
-                )
-            } else {
-                "https://api.deepseek.com/chat/completions".to_string()
+        let ai_vision_model =
+            get_val("U_AI_VISION_MODEL").unwrap_or_else(|| match ai_provider.as_str() {
+                "qwen" => "qwen-vl-max".to_string(),
+                "gemini" => ai_model.clone(),
+                _ => ai_model.clone(),
+            });
+        let ai_endpoint = get_val("U_AI_ENDPOINT").unwrap_or_else(|| match ai_provider.as_str() {
+            "qwen" => {
+                "https://dashscope.aliyuncs.com/compatible-mode/v1/chat/completions".to_string()
             }
+            "gemini" => format!(
+                "https://generativelanguage.googleapis.com/v1beta/models/{ai_model}:generateContent"
+            ),
+            _ => "https://api.deepseek.com/chat/completions".to_string(),
         });
         let ai_timeout_secs = get_val("U_AI_TIMEOUT_SECS")
             .and_then(|v| v.parse::<u64>().ok())
             .filter(|&v| (2..=45).contains(&v))
-            .unwrap_or(12);
+            .unwrap_or(18);
         let ai = AiConfig {
             provider: ai_provider,
             api_key: ai_api_key,
             model: ai_model,
+            vision_model: ai_vision_model,
             endpoint: ai_endpoint,
             timeout_secs: ai_timeout_secs,
         };

@@ -24,12 +24,14 @@ let lastExpiredCb = null;
 function setSourceBadge(source) {
   const pill = $("email-source-pill");
   if (!pill) return;
-  if (source === "deepseek") {
+  if (source === "qwen") {
+    pill.textContent = "千问双语润色";
+  } else if (source === "deepseek") {
     pill.textContent = "DeepSeek 双语润色";
   } else if (source === "gemini") {
     pill.textContent = "Gemini 双语润色";
   } else if (source === "cache") {
-    pill.textContent = "DeepSeek 缓存";
+    pill.textContent = "AI 缓存";
   } else if (source === "loading") {
     pill.textContent = "AI 润色中…";
   } else {
@@ -62,7 +64,7 @@ function updateActionButtons() {
   }
 
   if (prefetchState === "loading") {
-    statusEl.textContent = `正在后台预取 ${currentItems.length} 份文件 (${fmt(totalBytes)}) 并由 DeepSeek 润色双语内容…`;
+    statusEl.textContent = `正在后台预取 ${currentItems.length} 份文件 (${fmt(totalBytes)}) 并由 AI 润色双语内容…`;
     primaryBtn.disabled = true;
     primaryBtn.textContent = "正在预备附件…";
     emlBtn.hidden = true;

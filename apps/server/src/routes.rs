@@ -790,6 +790,7 @@ async fn handle_email_draft(
                 desc,
                 lang,
                 pages,
+                disk_path: Some(disk),
             });
         } else if kind == "inbox" {
             let Some((disk, _subrel)) = resolve_inbox_file_path(space, raw_path) else {
@@ -809,11 +810,12 @@ async fn handle_email_draft(
                 path: raw_path.to_string(),
                 name: clean_name,
                 bytes: size,
-                batch_title: Some("已收上传文件 / Uploaded File".to_string()),
+                batch_title: None,
                 batch_date: None,
                 desc: None,
                 lang: None,
                 pages: None,
+                disk_path: Some(disk),
             });
         } else {
             return empty_status(StatusCode::BAD_REQUEST);
