@@ -165,3 +165,12 @@ test("the built page contains the configured gate prefix and optional custom fon
   assert.equal(withFonts.css.includes("/u/fonts/Inter-UI-VF.woff2"), true);
   assert.equal(withFonts.css.includes("/u/fonts/NotoSansSC-Ext-VF.woff2"), true);
 });
+
+test("fmtTime converts UTC ISO timestamps silently to Singapore local time (UTC+8)", async () => {
+  const { fmtTime } = await import("../apps/web/src/lib/format.mjs");
+  assert.equal(fmtTime("2026-11-23T18:13:05Z"), "2026-11-24 02:13");
+  assert.equal(fmtTime("2026-12-01T09:58:40Z"), "2026-12-01 17:58");
+  assert.equal(fmtTime("2026-12-31T16:05:00Z"), "2027-01-01 00:05");
+  assert.equal(fmtTime(""), "");
+  assert.equal(fmtTime("invalid-ts"), "invalid-ts");
+});

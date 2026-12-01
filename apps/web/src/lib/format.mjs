@@ -22,6 +22,16 @@ export function fmt(n) {
   return `${(n / 1073741824).toFixed(2)} GB`;
 }
 
+// Render UTC backend timestamps in Singapore local time (UTC+8) without timezone labels.
+export function fmtTime(ts) {
+  if (!ts) return "";
+  const ms = Date.parse(String(ts));
+  if (!Number.isFinite(ms)) return String(ts);
+  const sgt = new Date(ms + 8 * 3600 * 1000);
+  const pad = (n) => String(n).padStart(2, "0");
+  return `${sgt.getUTCFullYear()}-${pad(sgt.getUTCMonth() + 1)}-${pad(sgt.getUTCDate())} ${pad(sgt.getUTCHours())}:${pad(sgt.getUTCMinutes())}`;
+}
+
 export function fmtEta(seconds) {
   if (!Number.isFinite(seconds) || seconds < 0) return "";
   if (seconds < 1) return "即将完成";

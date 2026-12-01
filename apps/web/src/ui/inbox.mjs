@@ -1,5 +1,5 @@
 import { deleteAdminInboxFile } from "../lib/api.mjs";
-import { $, appendBreakableFilename, fmt, makeInlineSvg, showToast } from "../lib/format.mjs";
+import { $, appendBreakableFilename, fmt, fmtTime, makeInlineSvg, showToast } from "../lib/format.mjs";
 import { appState, spaceQuerySuffix } from "../lib/state.mjs";
 import { emitTrack } from "../lib/telemetry.mjs";
 import { detectViewerKind, openPreview } from "../viewers/index.mjs";
@@ -70,7 +70,9 @@ export function renderReceipts({ onRefreshStats } = {}) {
 
     const dlCnt = Number(appState.downloadCounts[`inbox/${r.stored_name}`] || 0);
     const meta = document.createElement("span");
-    meta.textContent = dlCnt > 0 ? `${r.ts} · ${fmt(r.bytes || 0)} · 已下载 ${dlCnt} 次` : `${r.ts} · ${fmt(r.bytes || 0)}`;
+    const metaParts = [fmtTime(r.ts), fmt(r.bytes || 0)];
+    if (dlCnt > 0) metaParts.push(`已下载 ${dlCnt} 次`);
+    meta.textContent = metaParts.join(" · ");
 
     const tag = document.createElement("span");
     const isPend = r.status === "pending";
