@@ -169,13 +169,13 @@
 }
 
 /* =========================================================
-   SCREEN 2: EXECUTIVE PHARMA WORKSPACE
+   SCREEN 2: SINGLE-COLUMN EDITORIAL PHARMA WORKSPACE
    ========================================================= */
 .studio-wrap {
-  width: min(100%, 1240px);
+  width: min(100%, 840px);
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: 14px;
 }
 
 .dock {
@@ -184,13 +184,10 @@
   align-items: center;
   justify-content: space-between;
   gap: 10px 14px;
-  padding: 10px 16px;
-  border-radius: 14px;
-  background: var(--sheet);
-  backdrop-filter: blur(20px) saturate(150%);
-  -webkit-backdrop-filter: blur(20px) saturate(150%);
-  border: 1px solid var(--line-strong);
-  box-shadow: var(--pill-shadow);
+  padding: 6px 4px;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
 }
 
 .dock-left {
@@ -208,9 +205,9 @@
 }
 
 .dock-brand {
-  font-size: 15px;
+  font-size: 16px;
   font-weight: 650;
-  letter-spacing: -0.015em;
+  letter-spacing: -0.02em;
   color: var(--ink);
 }
 
@@ -229,14 +226,17 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  height: 26px;
-  padding: 0 10px;
-  border-radius: 6px;
-  background: var(--tray-bg);
-  border: 1px solid var(--line);
-  font-size: 12px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  font-size: 12.5px;
   color: var(--muted);
   font-variant-numeric: tabular-nums;
+}
+
+.dock-metrics::before {
+  content: "·";
+  margin-right: 2px;
 }
 
 .dock-right {
@@ -250,21 +250,21 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  height: 34px;
-  padding: 0 13px;
-  border-radius: 9px;
-  border: 1px solid var(--line-strong);
-  background: var(--row-bg);
+  height: 32px;
+  padding: 0 12px;
+  border-radius: 8px;
+  border: 0;
+  background: var(--sheet);
   color: var(--ink-2);
   font-size: 12.5px;
   font-weight: 550;
+  box-shadow: var(--pill-shadow);
   cursor: pointer;
-  transition: background-color 0.15s ease, border-color 0.15s ease, transform 0.1s ease;
+  transition: background-color 0.15s ease, color 0.15s ease, transform 0.1s ease;
 }
 
 .dock-lock:hover {
-  background: var(--tray-bg);
-  border-color: var(--azure);
+  background: var(--row-bg);
   color: var(--azure-text);
 }
 
@@ -275,80 +275,83 @@
 .admin-space-wrap {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
 }
 
 .admin-badge {
   display: inline-flex;
   align-items: center;
-  height: 24px;
+  height: 22px;
   padding: 0 8px;
   border-radius: 6px;
   background: var(--azure-tint-strong);
   color: var(--azure-text);
-  font-size: 11.5px;
+  font-size: 11px;
   font-weight: 600;
   letter-spacing: 0.02em;
 }
 
 .admin-space-select {
   appearance: none;
-  height: 34px;
-  border: 1px solid var(--line-strong);
-  border-radius: 9px;
-  background: var(--row-bg);
+  height: 32px;
+  border: 0;
+  border-radius: 8px;
+  background: var(--sheet);
   color: var(--ink);
   font-family: var(--sans);
   font-size: 12.5px;
   font-weight: 550;
   padding: 0 12px;
+  box-shadow: var(--pill-shadow);
   cursor: pointer;
 }
 
-/* Desktop Two-Column Split: Left Sticky Upload + Inbox / Right Chronological Library */
-.workspace-grid {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 16px;
-  align-items: start;
-}
-
-@media (min-width: 1024px) {
-  .workspace-grid {
-    grid-template-columns: 368px minmax(0, 1fr);
-    gap: 20px;
-  }
-  .aside-pane {
-    position: sticky;
-    top: 18px;
-  }
-}
-
-.sheet-card {
+/* Single Unified Calm Sheet — Zero Nested Box Clutter */
+.studio-sheet {
   background: var(--sheet);
   backdrop-filter: blur(22px) saturate(150%);
   -webkit-backdrop-filter: blur(22px) saturate(150%);
-  border: 1px solid var(--line-strong);
-  border-radius: 16px;
+  border: 0;
+  border-radius: 18px;
   box-shadow: var(--sheet-shadow);
-  overflow: hidden;
+  padding: 20px 18px 26px;
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
 }
 
-.pane-header {
+@media (min-width: 640px) {
+  .studio-sheet {
+    padding: 26px 30px 32px;
+    gap: 26px;
+  }
+}
+
+.upload-zone {
   display: flex;
-  align-items: center;
+  flex-direction: column;
+}
+
+.library-section {
+  border-top: 1px solid var(--line);
+  padding-top: 22px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.library-head {
+  display: flex;
+  align-items: baseline;
   justify-content: space-between;
-  gap: 10px;
-  padding: 13px 18px;
-  border-bottom: 1px solid var(--line);
-  background: var(--tray-bg);
+  gap: 12px;
 }
 
 .pane-title {
   margin: 0;
-  font-size: 13.5px;
+  font-size: 16px;
   font-weight: 650;
-  letter-spacing: 0.01em;
+  letter-spacing: -0.015em;
   color: var(--ink);
 }
 
@@ -356,18 +359,4 @@
   font-size: 12px;
   color: var(--muted);
   font-variant-numeric: tabular-nums;
-}
-
-.upload-zone {
-  padding: 16px;
-}
-
-.tray-zone {
-  padding: 16px 18px 20px;
-}
-
-@media (min-width: 1024px) {
-  .tray-zone {
-    padding: 18px 22px 24px;
-  }
 }

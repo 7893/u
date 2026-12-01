@@ -127,30 +127,24 @@ button {
   touch-action: manipulation;
 }
 
-/* Precision Architectural Slate Grid Backdrop */
+/* Precision Calm Cold-Slate Backdrop */
 .ambient {
   position: fixed;
   inset: 0;
   z-index: 0;
   pointer-events: none;
   background:
-    radial-gradient(960px 540px at 18% 0%, rgba(30, 58, 95, 0.075), transparent 65%),
-    radial-gradient(820px 520px at 88% 8%, rgba(100, 116, 139, 0.085), transparent 65%),
-    linear-gradient(to right, rgba(15, 23, 42, 0.022) 1px, transparent 1px),
-    linear-gradient(to bottom, rgba(15, 23, 42, 0.022) 1px, transparent 1px),
-    linear-gradient(180deg, #e9edf2 0%, #f1f4f8 52%, #f5f7fa 100%);
-  background-size: auto, auto, 36px 36px, 36px 36px, auto;
+    radial-gradient(960px 540px at 20% 0%, rgba(30, 58, 95, 0.055), transparent 65%),
+    radial-gradient(820px 520px at 85% 6%, rgba(100, 116, 139, 0.065), transparent 65%),
+    linear-gradient(180deg, #eceff4 0%, #f2f5f8 52%, #f6f8fb 100%);
 }
 
 @media (prefers-color-scheme: dark) {
   .ambient {
     background:
-      radial-gradient(960px 540px at 18% 0%, rgba(43, 85, 130, 0.16), transparent 65%),
-      radial-gradient(820px 520px at 88% 8%, rgba(148, 163, 184, 0.06), transparent 65%),
-      linear-gradient(to right, rgba(255, 255, 255, 0.024) 1px, transparent 1px),
-      linear-gradient(to bottom, rgba(255, 255, 255, 0.024) 1px, transparent 1px),
-      linear-gradient(180deg, #090d13 0%, #0d121b 60%, #0b0f15 100%);
-    background-size: auto, auto, 36px 36px, 36px 36px, auto;
+      radial-gradient(960px 540px at 20% 0%, rgba(43, 85, 130, 0.14), transparent 65%),
+      radial-gradient(820px 520px at 85% 6%, rgba(148, 163, 184, 0.05), transparent 65%),
+      linear-gradient(180deg, #0a0e14 0%, #0e131c 60%, #0b0f15 100%);
   }
 }
 
