@@ -1,66 +1,76 @@
-import { $, EMAIL_ATTACH_LIMIT_BYTES, fmt, showToast } from "../lib/format.mjs";
-import { appState, getSelectedItems, selectionKey } from "../lib/state.mjs";
+import { $, EMAIL_ATTACH_LIMIT_BYTES, fmt, makeInlineSvg, showToast } from "../lib/format.mjs";
+import { appState, selectionKey } from "../lib/state.mjs";
 import { emitTrack } from "../lib/telemetry.mjs";
 import { deleteAdminBatch } from "../services/api.mjs";
 import { triggerBatchDownloads } from "../services/email_dispatch.mjs";
 
-let selectionWired = false;
-const syncListeners = new Set();
+function createSelectionStore(getMap) {
+  const listeners = new Set();
 
-export function onSelectionChange(fn) {
-  syncListeners.add(fn);
-}
-
-function notifySelectionChanged() {
-  renderSelectionBar();
-  for (const fn of syncListeners) {
-    try {
-      fn();
-    } catch (_) {}
+  function notify() {
+    for (const fn of listeners) {
+      try {
+        fn();
+      } catch (_) {}
+    }
   }
+
+  return {
+    getItems() {
+      return Array.from(getMap().values());
+    },
+    isSelected(item) {
+      return getMap().has(selectionKey(item));
+    },
+    toggle(item) {
+      const map = getMap();
+      const key = selectionKey(item);
+      if (map.has(key)) map.delete(key);
+      else map.set(key, item);
+      notify();
+    },
+    setMany(items, select) {
+      const map = getMap();
+      for (const item of items) {
+        const key = selectionKey(item);
+        if (select) map.set(key, item);
+        else map.delete(key);
+      }
+      notify();
+    },
+    clear() {
+      const map = getMap();
+      if (!map.size) return;
+      map.clear();
+      notify();
+    },
+    onChange(fn) {
+      listeners.add(fn);
+      return () => listeners.delete(fn);
+    },
+  };
 }
 
-export function isItemSelected(item) {
-  return appState.selectedFiles.has(selectionKey(item));
-}
+export const deliveryStore = createSelectionStore(() => appState.selectedFiles);
+export const inboxStore = createSelectionStore(() => appState.selectedInboxFiles);
 
-export function toggleFileSelection(item) {
-  const key = selectionKey(item);
-  if (appState.selectedFiles.has(key)) {
-    appState.selectedFiles.delete(key);
-  } else {
-    appState.selectedFiles.set(key, item);
-  }
-  notifySelectionChanged();
-}
+export const isItemSelected = deliveryStore.isSelected;
+export const toggleFileSelection = deliveryStore.toggle;
+export const setItemsSelected = deliveryStore.setMany;
+export const clearSelection = deliveryStore.clear;
+export const onSelectionChange = deliveryStore.onChange;
 
-export function setItemsSelected(items, select) {
-  for (const item of items) {
-    const key = selectionKey(item);
-    if (select) appState.selectedFiles.set(key, item);
-    else appState.selectedFiles.delete(key);
-  }
-  notifySelectionChanged();
-}
+export const isInboxSelected = inboxStore.isSelected;
+export const toggleInboxSelection = inboxStore.toggle;
+export const setInboxItemsSelected = inboxStore.setMany;
+export const clearInboxSelection = inboxStore.clear;
+export const onInboxSelectionChange = inboxStore.onChange;
 
-export function clearSelection() {
-  if (!appState.selectedFiles.size) return;
-  appState.selectedFiles.clear();
-  notifySelectionChanged();
-}
-
-export function renderSelectionBar() {
-  const bar = $("selection-bar");
-  const countEl = $("selection-count");
-  const bytesEl = $("selection-bytes");
-  const btnClear = $("selection-clear");
-  const btnDelete = $("selection-delete");
-  const btnDownload = $("selection-download");
-  const btnEmail = $("selection-email");
+function updateToolbarDom(dom, items, { idleCountText = "未选文件", idleBytesText = "勾选可批量处理" } = {}) {
+  const { bar, countEl, bytesEl, btnClear, btnDelete, btnDownload, btnEmail } = dom;
   if (!bar || !countEl || !bytesEl) return;
 
   bar.hidden = false;
-  const items = getSelectedItems();
   const hasItems = items.length > 0;
   const isAdmin = appState.role === "admin";
 
@@ -73,12 +83,12 @@ export function renderSelectionBar() {
     btnDelete.disabled = !isAdmin || !hasItems;
     btnDelete.title = hasItems
       ? `从服务器永久删除所选 ${items.length} 个文件`
-      : "勾选任意文件后可批量删除";
+      : "勾选文件后可批量删除";
   }
 
   if (!hasItems) {
-    countEl.textContent = "未选文件";
-    bytesEl.textContent = "勾选可批量处理";
+    countEl.textContent = idleCountText;
+    bytesEl.textContent = idleBytesText;
     bytesEl.classList.remove("is-over");
     return;
   }
@@ -96,65 +106,185 @@ export function renderSelectionBar() {
   bytesEl.classList.toggle("is-over", over);
 }
 
-export function wireSelectionBar({ onOpenComposer, onRefreshStats, onRefreshAll } = {}) {
-  if (selectionWired) return;
-  selectionWired = true;
+function wireToolbarDom(
+  dom,
+  store,
+  { scope, onOpenComposer, onRefreshStats, onRefreshAll, idleCountText, idleBytesText } = {}
+) {
+  const renderFn = () => updateToolbarDom(dom, store.getItems(), { idleCountText, idleBytesText });
+  renderFn();
+  const unsubscribe = store.onChange(renderFn);
 
-  const btnClear = $("selection-clear");
-  const btnDelete = $("selection-delete");
-  const btnDownload = $("selection-download");
-  const btnEmail = $("selection-email");
-  if (btnClear) {
-    btnClear.addEventListener("click", () => clearSelection());
+  if (dom.btnClear) {
+    dom.btnClear.addEventListener("click", () => store.clear());
   }
-  if (btnDelete) {
-    btnDelete.addEventListener("click", async () => {
+  if (dom.btnDelete) {
+    dom.btnDelete.addEventListener("click", async () => {
       if (appState.role !== "admin") return;
-      const items = getSelectedItems();
+      const items = store.getItems();
       if (!items.length) return;
       const msg = `确认从服务器永久删除所选的 ${items.length} 个文件？此操作不可撤销。`;
       if (!window.confirm(msg)) return;
 
-      btnDelete.disabled = true;
+      dom.btnDelete.disabled = true;
       try {
         const res = await deleteAdminBatch(appState.activeSpace, items);
         const deleted = Number(res?.deleted || 0);
         const failed = Number(res?.failed || 0);
-        setItemsSelected(items, false);
-        emitTrack("batch_delete", { deleted, failed });
+        store.setMany(items, false);
+        emitTrack("batch_delete", { scope, deleted, failed });
         if (typeof onRefreshAll === "function") {
           await onRefreshAll();
         } else if (typeof onRefreshStats === "function") {
           await onRefreshStats();
         }
-        renderSelectionBar();
+        renderFn();
         if (failed === 0) {
           showToast(`已从服务器永久删除 ${deleted} 个文件`, "ok");
         } else {
           showToast(`已删除 ${deleted} 个，${failed} 个删除失败`);
         }
       } catch (_) {
-        renderSelectionBar();
+        renderFn();
         showToast("批量删除失败，请检查权限或重试");
       }
     });
   }
-  if (btnDownload) {
-    btnDownload.addEventListener("click", () => {
-      const items = getSelectedItems();
+  if (dom.btnDownload) {
+    dom.btnDownload.addEventListener("click", () => {
+      const items = store.getItems();
       if (!items.length) return;
       triggerBatchDownloads(items);
-      emitTrack("batch_download", { count: items.length });
+      emitTrack("batch_download", { scope, count: items.length });
       showToast(`已开始下载 ${items.length} 份所选文件`, "ok");
       if (typeof onRefreshStats === "function") setTimeout(onRefreshStats, 1500);
     });
   }
-  if (btnEmail) {
-    btnEmail.addEventListener("click", () => {
-      const items = getSelectedItems();
+  if (dom.btnEmail) {
+    dom.btnEmail.addEventListener("click", () => {
+      const items = store.getItems();
       if (items.length && typeof onOpenComposer === "function") {
         onOpenComposer(items);
       }
     });
   }
+  return unsubscribe;
+}
+
+let deliveryBarWired = false;
+let inboxToolbarUnsub = null;
+
+export function renderSelectionBar() {
+  updateToolbarDom(
+    {
+      bar: $("selection-bar"),
+      countEl: $("selection-count"),
+      bytesEl: $("selection-bytes"),
+      btnClear: $("selection-clear"),
+      btnDelete: $("selection-delete"),
+      btnDownload: $("selection-download"),
+      btnEmail: $("selection-email"),
+    },
+    deliveryStore.getItems(),
+    { idleCountText: "未选档案", idleBytesText: "勾选下方文件可批量处理" }
+  );
+}
+
+export function wireSelectionBar({ onOpenComposer, onRefreshStats, onRefreshAll } = {}) {
+  if (deliveryBarWired) return;
+  deliveryBarWired = true;
+  wireToolbarDom(
+    {
+      bar: $("selection-bar"),
+      countEl: $("selection-count"),
+      bytesEl: $("selection-bytes"),
+      btnClear: $("selection-clear"),
+      btnDelete: $("selection-delete"),
+      btnDownload: $("selection-download"),
+      btnEmail: $("selection-email"),
+    },
+    deliveryStore,
+    {
+      scope: "delivery",
+      onOpenComposer,
+      onRefreshStats,
+      onRefreshAll,
+      idleCountText: "未选档案",
+      idleBytesText: "勾选下方文件可批量处理",
+    }
+  );
+}
+
+export function createInboxToolbarElement({ onOpenComposer, onRefreshStats, onRefreshAll } = {}) {
+  const bar = document.createElement("div");
+  bar.id = "inbox-selection-bar";
+  bar.className = "selection-bar inbox-selection-bar is-idle";
+  bar.setAttribute("role", "region");
+  bar.setAttribute("aria-label", "收件箱批量操作栏");
+
+  const info = document.createElement("div");
+  info.className = "selection-info";
+  const countEl = document.createElement("span");
+  countEl.id = "inbox-selection-count";
+  countEl.className = "selection-count";
+  const bytesEl = document.createElement("span");
+  bytesEl.id = "inbox-selection-bytes";
+  bytesEl.className = "selection-bytes";
+  info.append(countEl, bytesEl);
+
+  const actions = document.createElement("div");
+  actions.className = "selection-actions";
+
+  const btnClear = document.createElement("button");
+  btnClear.id = "inbox-selection-clear";
+  btnClear.className = "tool-ghost";
+  btnClear.type = "button";
+  btnClear.textContent = "取消选择";
+
+  const btnDelete = document.createElement("button");
+  btnDelete.id = "inbox-selection-delete";
+  btnDelete.className = "tool-danger";
+  btnDelete.type = "button";
+  btnDelete.textContent = "批量删除";
+
+  const btnDownload = document.createElement("button");
+  btnDownload.id = "inbox-selection-download";
+  btnDownload.className = "tool-pill";
+  btnDownload.type = "button";
+  btnDownload.textContent = "批量下载";
+
+  const btnEmail = document.createElement("button");
+  btnEmail.id = "inbox-selection-email";
+  btnEmail.className = "selection-btn-primary";
+  btnEmail.type = "button";
+  btnEmail.append(
+    makeInlineSvg([
+      { tag: "rect", x: "1.8", y: "3.2", width: "12.4", height: "9.6", rx: "1.6" },
+      { d: "m2.5 4.2 5.5 4.1 5.5-4.1" },
+    ]),
+  );
+  const mailLabel = document.createElement("span");
+  mailLabel.textContent = "邮件发送";
+  btnEmail.appendChild(mailLabel);
+
+  actions.append(btnClear, btnDelete, btnDownload, btnEmail);
+  bar.append(info, actions);
+
+  if (typeof inboxToolbarUnsub === "function") {
+    inboxToolbarUnsub();
+    inboxToolbarUnsub = null;
+  }
+  inboxToolbarUnsub = wireToolbarDom(
+    { bar, countEl, bytesEl, btnClear, btnDelete, btnDownload, btnEmail },
+    inboxStore,
+    {
+      scope: "inbox",
+      onOpenComposer,
+      onRefreshStats,
+      onRefreshAll,
+      idleCountText: "未选已收",
+      idleBytesText: "勾选已收文件可批量处理",
+    }
+  );
+  return bar;
 }

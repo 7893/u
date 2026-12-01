@@ -13,7 +13,13 @@ import { emitTrack } from "../lib/telemetry.mjs";
 import { deleteAdminInboxFile } from "../services/api.mjs";
 import { detectViewerKind, openPreview } from "../viewers/index.mjs";
 import { openEmailComposer } from "./email_modal.mjs";
-import { isItemSelected, onSelectionChange, setItemsSelected, toggleFileSelection } from "./selection_bar.mjs";
+import {
+  createInboxToolbarElement,
+  isInboxSelected,
+  onInboxSelectionChange,
+  setInboxItemsSelected,
+  toggleInboxSelection,
+} from "./selection_bar.mjs";
 
 const inboxSelectionRefs = new Map();
 let inboxAllBtnRef = null;
@@ -22,23 +28,23 @@ let selectionHooked = false;
 
 function syncInboxSelections() {
   for (const ref of inboxSelectionRefs.values()) {
-    const checked = isItemSelected(ref.selItem);
+    const checked = isInboxSelected(ref.selItem);
     ref.checkbox.checked = checked;
     ref.li.classList.toggle("is-selected", checked);
   }
   if (inboxAllBtnRef) {
-    const allPicked = inboxAllItems.length > 0 && inboxAllItems.every((it) => isItemSelected(it));
+    const allPicked = inboxAllItems.length > 0 && inboxAllItems.every((it) => isInboxSelected(it));
     inboxAllBtnRef.classList.toggle("is-all-picked", allPicked);
     inboxAllBtnRef.textContent = allPicked ? "取消已收" : "全选已收";
   }
 }
 
-export function renderReceipts({ onRefreshStats } = {}) {
+export function renderReceipts({ onRefreshStats, onRefreshAll } = {}) {
   const root = $("receipt-root");
   if (!root) return;
   if (!selectionHooked) {
     selectionHooked = true;
-    onSelectionChange(syncInboxSelections);
+    onInboxSelectionChange(syncInboxSelections);
   }
   inboxSelectionRefs.clear();
 
@@ -100,14 +106,14 @@ export function renderReceipts({ onRefreshStats } = {}) {
   pickAllBtn.type = "button";
   pickAllBtn.className = "batch-select-btn";
   const allPicked =
-    inboxSelectItems.length > 0 && inboxSelectItems.every((it) => isItemSelected(it));
+    inboxSelectItems.length > 0 && inboxSelectItems.every((it) => isInboxSelected(it));
   pickAllBtn.classList.toggle("is-all-picked", allPicked);
   pickAllBtn.textContent = allPicked ? "取消已收" : "全选已收";
   pickAllBtn.addEventListener("click", (e) => {
     e.preventDefault();
     e.stopPropagation();
-    const currentlyAll = inboxSelectItems.every((it) => isItemSelected(it));
-    setItemsSelected(inboxSelectItems, !currentlyAll);
+    const currentlyAll = inboxSelectItems.every((it) => isInboxSelected(it));
+    setInboxItemsSelected(inboxSelectItems, !currentlyAll);
   });
   inboxAllBtnRef = pickAllBtn;
 
@@ -116,6 +122,14 @@ export function renderReceipts({ onRefreshStats } = {}) {
   headRight.append(pickAllBtn, chev);
   summary.append(left, headRight);
   details.appendChild(summary);
+
+  details.appendChild(
+    createInboxToolbarElement({
+      onOpenComposer: (items) => openEmailComposer(items),
+      onRefreshStats,
+      onRefreshAll,
+    })
+  );
 
   const groupsContainer = document.createElement("div");
   groupsContainer.className = "receipt-groups";
@@ -158,7 +172,7 @@ export function renderReceipts({ onRefreshStats } = {}) {
         bytes: Number(r.bytes || 0),
         dlHref,
       };
-      const selected = isItemSelected(selItem);
+      const selected = isInboxSelected(selItem);
 
       const li = document.createElement("li");
       li.className = selected ? "receipt-item is-selected" : "receipt-item";
@@ -170,8 +184,8 @@ export function renderReceipts({ onRefreshStats } = {}) {
       check.type = "checkbox";
       check.className = "att-check";
       check.checked = selected;
-      check.setAttribute("aria-label", `选择 ${r.name} 用于发送邮件`);
-      check.addEventListener("change", () => toggleFileSelection(selItem));
+      check.setAttribute("aria-label", `选择 ${r.name} 用于批量操作`);
+      check.addEventListener("change", () => toggleInboxSelection(selItem));
       inboxSelectionRefs.set(selectionKey(selItem), { li, checkbox: check, selItem });
 
       const nameEl = document.createElement("span");
@@ -252,6 +266,7 @@ export function renderReceipts({ onRefreshStats } = {}) {
           delBtn.disabled = true;
           try {
             await deleteAdminInboxFile(appState.activeSpace, r.stored_name);
+            setInboxItemsSelected([selItem], false);
             showToast(`已删除「${r.name}」`, "ok");
             if (typeof onRefreshStats === "function") await onRefreshStats();
           } catch (_) {

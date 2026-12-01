@@ -9,6 +9,7 @@ export const appState = {
   activeTab: "all",
   searchQuery: "",
   selectedFiles: new Map(),
+  selectedInboxFiles: new Map(),
   authEpoch: 0,
   onSessionExpired: null,
 };
@@ -26,6 +27,10 @@ export function selectionKey(item) {
 
 export function getSelectedItems() {
   return Array.from(appState.selectedFiles.values());
+}
+
+export function getSelectedInboxItems() {
+  return Array.from(appState.selectedInboxFiles.values());
 }
 
 export function setAuthContext(payload) {
@@ -47,4 +52,5 @@ export function resetWorkspaceState() {
   appState.activeTab = "all";
   appState.searchQuery = "";
   appState.selectedFiles.clear();
+  appState.selectedInboxFiles.clear();
 }

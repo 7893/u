@@ -20,7 +20,7 @@ import { applyDownloadedCountDiffs, clearDeliveryNodeCaches, renderDeliveries, w
 import { closeEmailComposer, openEmailComposer, wireEmailModal } from "./ui/email_modal.mjs";
 import { renderReceipts } from "./ui/inbox.mjs";
 import { renderQueue, wireUploadZone } from "./ui/queue.mjs";
-import { clearSelection, renderSelectionBar, wireSelectionBar } from "./ui/selection_bar.mjs";
+import { clearInboxSelection, clearSelection, renderSelectionBar, wireSelectionBar } from "./ui/selection_bar.mjs";
 import { renderSpacesBar } from "./ui/spaces_bar.mjs";
 import { closeAnyViewer } from "./viewers/index.mjs";
 import { flushPdfTelemetry, isPdfOpen, resumePdfTimer, setPdfStatsRefreshCallback } from "./viewers/pdf.mjs";
@@ -63,7 +63,7 @@ async function refreshStatsInPlace() {
 
   if (JSON.stringify(appState.inboxReceipts) !== JSON.stringify(res.receipts)) {
     appState.inboxReceipts = res.receipts;
-    renderReceipts({ onRefreshStats: refreshStatsInPlace });
+    renderReceipts({ onRefreshStats: refreshStatsInPlace, onRefreshAll: () => loadWorkspace() });
   }
 }
 
@@ -89,7 +89,7 @@ async function loadWorkspace() {
     appState.manifestData = res.manifest;
     appState.downloadCounts = res.downloads;
     appState.inboxReceipts = res.receipts;
-    renderReceipts({ onRefreshStats: refreshStatsInPlace });
+    renderReceipts({ onRefreshStats: refreshStatsInPlace, onRefreshAll: () => loadWorkspace() });
     renderDeliveries({ onRefreshStats: refreshStatsInPlace });
   } catch (_) {
     if (root) {
@@ -179,6 +179,7 @@ async function boot() {
     appState.inboxReceipts = [];
     appState.downloadCounts = {};
     clearSelection();
+    clearInboxSelection();
     closeEmailComposer();
     closeAnyViewer("lock");
     loadWorkspace();
