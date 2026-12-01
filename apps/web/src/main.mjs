@@ -1,7 +1,9 @@
 import { attachEventBridge, createProbe } from "@u/telemetry";
 
-import "./style.css";
-import { abortApiRequests, fetchStatsOnly, fetchWorkspaceData } from "./lib/api.mjs";
+import "./styles/tokens.css";
+import "./styles/layout.css";
+import "./styles/components.css";
+import "./styles/modals.css";
 import {
   derivePassKey,
   LOGOUT_STORAGE_KEY,
@@ -12,10 +14,13 @@ import {
 import { $ } from "./lib/format.mjs";
 import { appState, resetWorkspaceState, setAuthContext } from "./lib/state.mjs";
 import { emitTrack } from "./lib/telemetry.mjs";
-import { clearUppyQueueOnLock, initUploader } from "./lib/uploader.mjs";
+import { abortApiRequests, fetchStatsOnly, fetchWorkspaceData } from "./services/api.mjs";
+import { clearUppyQueueOnLock, initUploader } from "./services/uploader.mjs";
 import { applyDownloadedCountDiffs, clearDeliveryNodeCaches, renderDeliveries, wireDeliveryControls } from "./ui/deliveries.mjs";
+import { closeEmailComposer, openEmailComposer, wireEmailModal } from "./ui/email_modal.mjs";
 import { renderReceipts } from "./ui/inbox.mjs";
 import { renderQueue, wireUploadZone } from "./ui/queue.mjs";
+import { clearSelection, renderSelectionBar, wireSelectionBar } from "./ui/selection_bar.mjs";
 import { renderSpacesBar } from "./ui/spaces_bar.mjs";
 import { closeAnyViewer } from "./viewers/index.mjs";
 import { flushPdfTelemetry, isPdfOpen, resumePdfTimer, setPdfStatsRefreshCallback } from "./viewers/pdf.mjs";
@@ -101,8 +106,12 @@ function clearWorkspaceUI() {
   resetWorkspaceState();
   abortApiRequests();
   closeAnyViewer("lock");
+  closeEmailComposer();
+  renderSelectionBar();
   clearDeliveryNodeCaches();
 
+  const dockMetrics = $("dock-metrics");
+  if (dockMetrics) dockMetrics.hidden = true;
   const searchEl = $("delivery-search");
   if (searchEl) searchEl.value = "";
   const dragVeil = $("drag-veil");
@@ -169,6 +178,8 @@ async function boot() {
     appState.manifestData = null;
     appState.inboxReceipts = [];
     appState.downloadCounts = {};
+    clearSelection();
+    closeEmailComposer();
     closeAnyViewer("lock");
     loadWorkspace();
   }
@@ -178,6 +189,9 @@ async function boot() {
     viewGate.hidden = true;
     viewWs.hidden = false;
     renderSpacesBar(handleSpaceSwitch);
+    wireSelectionBar({ onOpenComposer: (items) => openEmailComposer(items) });
+    wireEmailModal();
+    renderSelectionBar();
     const uppy = initUploader({
       renderQueue: (u) => renderQueue(u, refreshStatsInPlace),
       onRefreshStats: refreshStatsInPlace,

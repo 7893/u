@@ -1,13 +1,16 @@
 export const MAX_FILE_BYTES = 1024 * 1024 * 1024;
+export const EMAIL_ATTACH_LIMIT_BYTES = 25 * 1024 * 1024;
 export const $ = (id) => document.getElementById(id);
 
 const utf8Encoder = new TextEncoder();
 let toastTimer = null;
 
-export function showToast(msg) {
+export function showToast(msg, tone = "error") {
   const el = $("uppy-toast");
   if (!el) return;
   el.textContent = msg;
+  el.classList.toggle("is-ok", tone === "ok");
+  el.classList.toggle("is-info", tone === "info");
   el.hidden = false;
   if (toastTimer) clearTimeout(toastTimer);
   toastTimer = setTimeout(() => {
@@ -30,6 +33,61 @@ export function fmtTime(ts) {
   const sgt = new Date(ms + 8 * 3600 * 1000);
   const pad = (n) => String(n).padStart(2, "0");
   return `${sgt.getUTCFullYear()}-${pad(sgt.getUTCMonth() + 1)}-${pad(sgt.getUTCDate())} ${pad(sgt.getUTCHours())}:${pad(sgt.getUTCMinutes())}`;
+}
+
+function toSingaporeParts(input) {
+  if (!input) return null;
+  const raw = String(input).trim();
+  const dateOnly = raw.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (dateOnly) {
+    return {
+      year: Number(dateOnly[1]),
+      month: Number(dateOnly[2]),
+      day: Number(dateOnly[3]),
+      hh: null,
+      mm: null,
+    };
+  }
+  const ms = Date.parse(raw);
+  if (!Number.isFinite(ms)) return null;
+  const sgt = new Date(ms + 8 * 3600 * 1000);
+  return {
+    year: sgt.getUTCFullYear(),
+    month: sgt.getUTCMonth() + 1,
+    day: sgt.getUTCDate(),
+    hh: sgt.getUTCHours(),
+    mm: sgt.getUTCMinutes(),
+  };
+}
+
+export function getSingaporeYearMonth(input) {
+  const p = toSingaporeParts(input);
+  if (!p) return { key: "0000-00", label: "未标明日期" };
+  return {
+    key: `${p.year}-${String(p.month).padStart(2, "0")}`,
+    label: `${p.year}年${p.month}月`,
+  };
+}
+
+export function getSingaporeDateKey(input) {
+  const p = toSingaporeParts(input);
+  if (!p) return { key: "0000-00-00", label: "未标明日期" };
+  return {
+    key: `${p.year}-${String(p.month).padStart(2, "0")}-${String(p.day).padStart(2, "0")}`,
+    label: `${p.month}月${p.day}日`,
+  };
+}
+
+export function groupByMonth(items, getDateValue) {
+  const map = new Map();
+  for (const item of items) {
+    const ym = getSingaporeYearMonth(getDateValue(item));
+    if (!map.has(ym.key)) {
+      map.set(ym.key, { key: ym.key, label: ym.label, items: [] });
+    }
+    map.get(ym.key).items.push(item);
+  }
+  return Array.from(map.values()).sort((a, b) => b.key.localeCompare(a.key));
 }
 
 export function fmtEta(seconds) {

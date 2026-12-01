@@ -1,11 +1,23 @@
-import { $, appendBreakableFilename, encodePathSegments, fmt, makeInlineSvg } from "../lib/format.mjs";
-import { appState, spaceQuerySuffix } from "../lib/state.mjs";
+import {
+  $,
+  appendBreakableFilename,
+  encodePathSegments,
+  fmt,
+  groupByMonth,
+  makeInlineSvg,
+} from "../lib/format.mjs";
+import { appState, selectionKey, spaceQuerySuffix } from "../lib/state.mjs";
 import { emitTrack } from "../lib/telemetry.mjs";
 import { detectViewerKind, openPreview } from "../viewers/index.mjs";
+import { openEmailComposer } from "./email_modal.mjs";
+import { isItemSelected, onSelectionChange, setItemsSelected, toggleFileSelection } from "./selection_bar.mjs";
 
 const badgeNodes = new Map();
 const batchSumNodes = new Map();
+const rowSelectionRefs = new Map();
+const batchSelectBtnRefs = [];
 let deliveryWired = false;
+let selectionHooked = false;
 let lastRenderedCount = 0;
 let searchTrackTimer = null;
 let lastTrackedQuery = "";
@@ -13,6 +25,8 @@ let lastTrackedQuery = "";
 export function clearDeliveryNodeCaches() {
   badgeNodes.clear();
   batchSumNodes.clear();
+  rowSelectionRefs.clear();
+  batchSelectBtnRefs.length = 0;
 }
 
 export function updateBadgeDisplay(el, count, animate = false) {
@@ -48,9 +62,45 @@ export function applyDownloadedCountDiffs(previousCounts, nextCounts) {
   }
 }
 
-function buildDeliveryRow(item, batchId, onRefreshStats) {
+function syncDeliverySelectionStates() {
+  for (const ref of rowSelectionRefs.values()) {
+    const checked = isItemSelected(ref.selItem);
+    ref.checkbox.checked = checked;
+    ref.row.classList.toggle("is-selected", checked);
+  }
+  for (const bRef of batchSelectBtnRefs) {
+    const allPicked = bRef.selItems.length > 0 && bRef.selItems.every((it) => isItemSelected(it));
+    bRef.btn.classList.toggle("is-all-picked", allPicked);
+    bRef.btn.textContent = allPicked ? "取消本批" : "全选本批";
+  }
+}
+
+function toSelectionItem(item, batchMeta) {
+  const encoded = encodePathSegments(item.path);
+  const q = spaceQuerySuffix();
+  return {
+    kind: "delivery",
+    path: item.path,
+    name: item.name,
+    bytes: Number(item.bytes || 0),
+    dlHref: `/u/files/${encoded}${q}`,
+    batchTitle: batchMeta?.title || "",
+  };
+}
+
+function buildDeliveryRow(item, batchId, batchMeta, onRefreshStats) {
+  const selItem = toSelectionItem(item, batchMeta);
   const row = document.createElement("div");
-  row.className = "delivery-row";
+  const selected = isItemSelected(selItem);
+  row.className = selected ? "delivery-row is-selected" : "delivery-row";
+
+  const check = document.createElement("input");
+  check.type = "checkbox";
+  check.className = "att-check";
+  check.checked = selected;
+  check.setAttribute("aria-label", `选择 ${item.name} 用于发送邮件`);
+  check.addEventListener("change", () => toggleFileSelection(selItem));
+  rowSelectionRefs.set(selectionKey(selItem), { row, checkbox: check, selItem });
 
   const ext = (item.ext || "PDF").toUpperCase();
   const icon = document.createElement("div");
@@ -138,8 +188,113 @@ function buildDeliveryRow(item, batchId, onRefreshStats) {
   });
   actions.appendChild(dl);
 
-  row.append(icon, body, actions);
+  const mailBtn = document.createElement("button");
+  mailBtn.type = "button";
+  mailBtn.className = "att-btn att-btn-email";
+  mailBtn.setAttribute("aria-label", `用邮件发送 ${item.name}`);
+  mailBtn.append(
+    makeInlineSvg([
+      { tag: "rect", x: "1.8", y: "3.2", width: "12.4", height: "9.6", rx: "1.6" },
+      { d: "m2.5 4.2 5.5 4.1 5.5-4.1" },
+    ])
+  );
+  const mailTxt = document.createElement("span");
+  mailTxt.textContent = "邮件";
+  mailBtn.append(mailTxt);
+  mailBtn.addEventListener("click", () => {
+    openEmailComposer([selItem]);
+  });
+  actions.appendChild(mailBtn);
+
+  row.append(check, icon, body, actions);
   return row;
+}
+
+function buildBatchCard(batch, filteredFiles, q, onRefreshStats) {
+  const isLatest = batch.status === "latest";
+  const details = document.createElement("details");
+  details.className = "batch-card";
+  if (isLatest || !!q || appState.activeTab === "archive") details.open = true;
+
+  const summary = document.createElement("summary");
+  summary.className = "batch-head";
+  summary.addEventListener("click", () => {
+    emitTrack("batch_toggle", { batch_id: batch.id, title: batch.title, open: !details.open });
+  });
+
+  const headMain = document.createElement("div");
+  headMain.className = "batch-head-main";
+  const topLine = document.createElement("div");
+  topLine.className = "batch-top-line";
+
+  const statusPill = document.createElement("span");
+  statusPill.className = `batch-pill ${isLatest ? "is-latest" : "is-archive"}`;
+  statusPill.textContent = isLatest ? "最新" : "往期";
+  topLine.appendChild(statusPill);
+
+  if (batch.lang_badge) {
+    const langPill = document.createElement("span");
+    langPill.className = "batch-pill is-lang";
+    langPill.textContent = batch.lang_badge;
+    topLine.appendChild(langPill);
+  }
+  if (batch.date) {
+    const dateEl = document.createElement("span");
+    dateEl.className = "batch-date";
+    dateEl.textContent = batch.date;
+    topLine.appendChild(dateEl);
+  }
+
+  const allBatchPaths = (batch.files || []).map((f) => f.path);
+  const batchTotalDl = allBatchPaths.reduce((acc, p) => acc + Number(appState.downloadCounts[p] || 0), 0);
+  const sumPill = document.createElement("span");
+  sumPill.className = batchTotalDl > 0 ? "batch-pill is-dl-sum has-hits" : "batch-pill is-dl-sum";
+  sumPill.textContent = `共下载 ${batchTotalDl} 次`;
+  batchSumNodes.set(batch.id, { el: sumPill, paths: allBatchPaths });
+  topLine.appendChild(sumPill);
+
+  const titleEl = document.createElement("span");
+  titleEl.className = "batch-title";
+  titleEl.textContent = batch.title;
+
+  const sumEl = document.createElement("span");
+  sumEl.className = "batch-summary";
+  sumEl.textContent = batch.summary || `${filteredFiles.length} 个文件`;
+
+  headMain.append(topLine, titleEl, sumEl);
+
+  const headTools = document.createElement("div");
+  headTools.className = "batch-head-tools";
+
+  const selItems = filteredFiles.map((f) => toSelectionItem(f, batch));
+  const selectAllBtn = document.createElement("button");
+  selectAllBtn.type = "button";
+  selectAllBtn.className = "batch-select-btn";
+  const allPicked = selItems.length > 0 && selItems.every((it) => isItemSelected(it));
+  selectAllBtn.classList.toggle("is-all-picked", allPicked);
+  selectAllBtn.textContent = allPicked ? "取消本批" : "全选本批";
+  selectAllBtn.addEventListener("click", (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    const currentlyAll = selItems.every((it) => isItemSelected(it));
+    setItemsSelected(selItems, !currentlyAll);
+  });
+  batchSelectBtnRefs.push({ btn: selectAllBtn, selItems });
+
+  const chev = makeInlineSvg([{ d: "m4 6 4 4 4-4" }], "0 0 16 16", 16, 2);
+  chev.classList.add("batch-chev");
+  headTools.append(selectAllBtn, chev);
+
+  summary.append(headMain, headTools);
+  details.appendChild(summary);
+
+  const body = document.createElement("div");
+  body.className = "batch-body";
+  for (const f of filteredFiles) {
+    body.appendChild(buildDeliveryRow(f, batch.id, batch, onRefreshStats));
+  }
+  details.appendChild(body);
+  return details;
 }
 
 function updateTabCounts() {
@@ -178,6 +333,29 @@ function updateTabCounts() {
   });
 }
 
+function updateWorkspaceMetrics() {
+  const dockMetrics = $("dock-metrics");
+  const libSub = $("library-sub");
+  if (!appState.manifestData) {
+    if (dockMetrics) dockMetrics.hidden = true;
+    return;
+  }
+  const batches = appState.manifestData.batches || [];
+  const refs = appState.manifestData.references || [];
+  const batchFiles = batches.reduce((acc, b) => acc + (b.files ? b.files.length : 0), 0);
+  const inboxCnt = (appState.inboxReceipts || []).length;
+  if (dockMetrics) {
+    dockMetrics.textContent = `${batches.length} 批交付 · ${batchFiles + refs.length} 份档案 · ${inboxCnt} 份已收`;
+    dockMetrics.hidden = false;
+  }
+  if (libSub) {
+    const months = groupByMonth(batches, (b) => b.date);
+    libSub.textContent = months.length
+      ? `按日期月份降序归档（共 ${months.length} 个月份）`
+      : "按日期月份降序归档";
+  }
+}
+
 function matchesSearch(q, ...fields) {
   if (!q) return true;
   const hay = fields.filter(Boolean).join(" ").toLowerCase();
@@ -187,9 +365,16 @@ function matchesSearch(q, ...fields) {
 export function renderDeliveries({ onRefreshStats } = {}) {
   const root = $("delivery-root");
   if (!root) return;
+  if (!selectionHooked) {
+    selectionHooked = true;
+    onSelectionChange(syncDeliverySelectionStates);
+  }
   badgeNodes.clear();
   batchSumNodes.clear();
+  rowSelectionRefs.clear();
+  batchSelectBtnRefs.length = 0;
   updateTabCounts();
+  updateWorkspaceMetrics();
 
   if (!appState.manifestData) {
     const toolbarEl = $("tray-toolbar");
@@ -210,6 +395,7 @@ export function renderDeliveries({ onRefreshStats } = {}) {
   const showRefs = appState.activeTab === "all" || appState.activeTab === "reference";
 
   if (showBatches) {
+    const filteredBatches = [];
     const batches = (appState.manifestData.batches || []).filter((b) => {
       if (appState.activeTab === "latest") return b.status === "latest";
       if (appState.activeTab === "archive") return b.status !== "latest";
@@ -222,73 +408,51 @@ export function renderDeliveries({ onRefreshStats } = {}) {
         (f) => batchMatches || matchesSearch(q, f.name, f.desc, f.lang, f.ext)
       );
       if (!files.length) continue;
-
-      const isLatest = batch.status === "latest";
-      const details = document.createElement("details");
-      details.className = "batch-card";
-      if (isLatest || !!q || appState.activeTab === "archive") details.open = true;
-
-      const summary = document.createElement("summary");
-      summary.className = "batch-head";
-      summary.addEventListener("click", () => {
-        emitTrack("batch_toggle", { batch_id: batch.id, title: batch.title, open: !details.open });
-      });
-
-      const headMain = document.createElement("div");
-      headMain.className = "batch-head-main";
-      const topLine = document.createElement("div");
-      topLine.className = "batch-top-line";
-
-      const statusPill = document.createElement("span");
-      statusPill.className = `batch-pill ${isLatest ? "is-latest" : "is-archive"}`;
-      statusPill.textContent = isLatest ? "最新" : "往期";
-      topLine.appendChild(statusPill);
-
-      if (batch.lang_badge) {
-        const langPill = document.createElement("span");
-        langPill.className = "batch-pill is-lang";
-        langPill.textContent = batch.lang_badge;
-        topLine.appendChild(langPill);
-      }
-      if (batch.date) {
-        const dateEl = document.createElement("span");
-        dateEl.className = "batch-date";
-        dateEl.textContent = batch.date;
-        topLine.appendChild(dateEl);
-      }
-
-      const allBatchPaths = (batch.files || []).map((f) => f.path);
-      const batchTotalDl = allBatchPaths.reduce((acc, p) => acc + Number(appState.downloadCounts[p] || 0), 0);
-      const sumPill = document.createElement("span");
-      sumPill.className = batchTotalDl > 0 ? "batch-pill is-dl-sum has-hits" : "batch-pill is-dl-sum";
-      sumPill.textContent = `共下载 ${batchTotalDl} 次`;
-      batchSumNodes.set(batch.id, { el: sumPill, paths: allBatchPaths });
-      topLine.appendChild(sumPill);
-
-      const titleEl = document.createElement("span");
-      titleEl.className = "batch-title";
-      titleEl.textContent = batch.title;
-
-      const sumEl = document.createElement("span");
-      sumEl.className = "batch-summary";
-      sumEl.textContent = batch.summary || `${files.length} 个文件`;
-
-      headMain.append(topLine, titleEl, sumEl);
-
-      const chev = makeInlineSvg([{ d: "m4 6 4 4 4-4" }], "0 0 16 16", 16, 2);
-      chev.classList.add("batch-chev");
-      summary.append(headMain, chev);
-      details.appendChild(summary);
-
-      const body = document.createElement("div");
-      body.className = "batch-body";
-      for (const f of files) {
-        body.appendChild(buildDeliveryRow(f, batch.id, onRefreshStats));
-      }
-      details.appendChild(body);
-      frag.appendChild(details);
-      renderedCount += files.length;
+      filteredBatches.push({ batch, files });
     }
+
+    // Sort newest date descending before grouping by month.
+    filteredBatches.sort((a, b) => String(b.batch.date || "").localeCompare(String(a.batch.date || "")));
+    const months = groupByMonth(filteredBatches, (entry) => entry.batch.date);
+
+    months.forEach((mGroup, idx) => {
+      const mDetails = document.createElement("details");
+      mDetails.className = "month-group";
+      const hasLatest = mGroup.items.some((entry) => entry.batch.status === "latest");
+      if (idx === 0 || hasLatest || !!q || appState.activeTab === "archive") {
+        mDetails.open = true;
+      }
+
+      const mHead = document.createElement("summary");
+      mHead.className = "month-head";
+      const mLeft = document.createElement("div");
+      mLeft.className = "month-head-left";
+      const accent = document.createElement("span");
+      accent.className = "month-accent";
+      accent.setAttribute("aria-hidden", "true");
+      const mTitle = document.createElement("span");
+      mTitle.className = "month-title";
+      mTitle.textContent = mGroup.label;
+      const totalFilesInMonth = mGroup.items.reduce((acc, entry) => acc + entry.files.length, 0);
+      const mCount = document.createElement("span");
+      mCount.className = "month-count";
+      mCount.textContent = `${mGroup.items.length} 个批次 · ${totalFilesInMonth} 份`;
+      mLeft.append(accent, mTitle, mCount);
+
+      const mChev = makeInlineSvg([{ d: "m4 6 4 4 4-4" }], "0 0 16 16", 15, 2);
+      mChev.classList.add("month-chev");
+      mHead.append(mLeft, mChev);
+      mDetails.appendChild(mHead);
+
+      const mBody = document.createElement("div");
+      mBody.className = "month-body";
+      for (const { batch, files } of mGroup.items) {
+        mBody.appendChild(buildBatchCard(batch, files, q, onRefreshStats));
+        renderedCount += files.length;
+      }
+      mDetails.appendChild(mBody);
+      frag.appendChild(mDetails);
+    });
   }
 
   if (showRefs) {
@@ -301,11 +465,11 @@ export function renderDeliveries({ onRefreshStats } = {}) {
       const div = document.createElement("div");
       div.className = "tray-divider";
       const label = document.createElement("span");
-      label.textContent = "常用资料库";
+      label.textContent = "常用参考资料库";
       div.appendChild(label);
       sec.appendChild(div);
       for (const r of refs) {
-        sec.appendChild(buildDeliveryRow(r, "reference", onRefreshStats));
+        sec.appendChild(buildDeliveryRow(r, "reference", { title: "常用参考资料库" }, onRefreshStats));
         renderedCount += 1;
       }
       frag.appendChild(sec);
@@ -319,7 +483,7 @@ export function renderDeliveries({ onRefreshStats } = {}) {
     empty.className = "delivery-state";
     empty.textContent = q
       ? `未找到匹配「${appState.searchQuery.trim()}」的文件`
-      : "此空间暂无预设文件，可直接在上方上传共享";
+      : "此空间暂无预设文件，可直接在左侧上传共享";
     root.appendChild(empty);
   } else {
     root.appendChild(frag);

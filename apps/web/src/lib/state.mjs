@@ -1,4 +1,4 @@
-/** Shared workspace session and delivery state. */
+/** Shared workspace session, selection, and delivery state. */
 export const appState = {
   role: "friend",
   activeSpace: "default",
@@ -8,6 +8,7 @@ export const appState = {
   inboxReceipts: [],
   activeTab: "all",
   searchQuery: "",
+  selectedFiles: new Map(),
   authEpoch: 0,
   onSessionExpired: null,
 };
@@ -17,6 +18,14 @@ export function spaceQuerySuffix(spaceId = appState.activeSpace) {
     return `?space=${encodeURIComponent(spaceId)}`;
   }
   return "";
+}
+
+export function selectionKey(item) {
+  return `${item.kind}:${item.path}`;
+}
+
+export function getSelectedItems() {
+  return Array.from(appState.selectedFiles.values());
 }
 
 export function setAuthContext(payload) {
@@ -37,4 +46,5 @@ export function resetWorkspaceState() {
   appState.inboxReceipts = [];
   appState.activeTab = "all";
   appState.searchQuery = "";
+  appState.selectedFiles.clear();
 }

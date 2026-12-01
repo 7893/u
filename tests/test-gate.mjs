@@ -110,6 +110,7 @@ test("sites-rs nginx templates validate signed cookies, routes, and placeholders
   });
   for (const needle of [
     "location = /u/spaces",
+    "location = /u/email/draft",
     "location ^~ /u/inbox/files/",
     "location ^~ /u/inbox/view/",
     "location ^~ /u/admin/inbox/",
@@ -149,6 +150,8 @@ test("the built page contains the configured gate prefix and optional custom fon
   assert.equal(withPrefix.html.includes("tray-toolbar"), true);
   assert.equal(withPrefix.html.includes("dock-brand"), true);
   assert.equal(withPrefix.html.includes("media-modal"), true);
+  assert.equal(withPrefix.html.includes("selection-bar"), true);
+  assert.equal(withPrefix.html.includes("email-modal"), true);
   assert.equal(withPrefix.css.includes("/u/fonts/"), false);
 
   const withDefault = await bundle({ U_DEPLOY_ENV_FILE: "/dev/null" });
@@ -167,10 +170,43 @@ test("the built page contains the configured gate prefix and optional custom fon
 });
 
 test("fmtTime converts UTC ISO timestamps silently to Singapore local time (UTC+8)", async () => {
-  const { fmtTime } = await import("../apps/web/src/lib/format.mjs");
+  const { fmtTime, getSingaporeYearMonth, groupByMonth } = await import("../apps/web/src/lib/format.mjs");
   assert.equal(fmtTime("2026-11-23T18:13:05Z"), "2026-11-24 02:13");
   assert.equal(fmtTime("2026-12-01T09:58:40Z"), "2026-12-01 17:58");
   assert.equal(fmtTime("2026-12-31T16:05:00Z"), "2027-01-01 00:05");
   assert.equal(fmtTime(""), "");
   assert.equal(fmtTime("invalid-ts"), "invalid-ts");
+
+  assert.deepEqual(getSingaporeYearMonth("2026-11-30T16:05:00Z"), { key: "2026-12", label: "2026年12月" });
+  const grouped = groupByMonth(
+    [
+      { id: 1, date: "2026-11-18" },
+      { id: 2, date: "2026-12-01" },
+      { id: 3, date: "2026-11-23" },
+    ],
+    (x) => x.date
+  );
+  assert.deepEqual(grouped.map((g) => g.key), ["2026-12", "2026-11"]);
+  assert.equal(grouped[1].items.length, 2);
+});
+
+test("buildEmlDocument builds safe UTF-8 MIME drafts with attachments", async () => {
+  const { buildEmlDocument } = await import("../apps/web/src/lib/eml.mjs");
+  const eml = buildEmlDocument({
+    to: "qa@example.com, invalid<script>",
+    subject: "Ambroxol 批放行\r\nBcc: evil@attacker.com",
+    body: "Please find attached.\n---\n请查收附件。",
+    files: [
+      {
+        name: "25559Z_AMBROX_CINA.pdf",
+        type: "application/pdf",
+        bytes: new TextEncoder().encode("%PDF-1.6\n"),
+      },
+    ],
+  });
+  assert.equal(eml.includes("X-Unsent: 1\r\n"), true);
+  assert.equal(eml.includes("To: qa@example.com\r\n"), true);
+  assert.equal(eml.includes("\r\nBcc:"), false);
+  assert.equal(eml.includes("Subject: =?UTF-8?B?"), true);
+  assert.equal(eml.includes('filename="25559Z_AMBROX_CINA.pdf"'), true);
 });

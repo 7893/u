@@ -2,9 +2,9 @@ import Uppy from "@uppy/core";
 import XHRUpload from "@uppy/xhr-upload";
 import zh_CN from "@uppy/locales/lib/zh_CN.js";
 
-import { MAX_FILE_BYTES, showToast, truncateUtf8Filename } from "./format.mjs";
-import { appState, spaceQuerySuffix } from "./state.mjs";
-import { emitTrack } from "./telemetry.mjs";
+import { MAX_FILE_BYTES, showToast, truncateUtf8Filename } from "../lib/format.mjs";
+import { appState, spaceQuerySuffix } from "../lib/state.mjs";
+import { emitTrack } from "../lib/telemetry.mjs";
 
 const fileUploadMeta = new Map();
 const thumbUrls = new Map();

@@ -76,133 +76,220 @@
   </section>
 
   <!-- ==========================================
-       SCREEN 2: UNLOCKED STUDIO CAPSULE
+       SCREEN 2: EXECUTIVE PHARMA WORKSPACE
        ========================================== -->
   <div id="view-ws" class="studio-wrap" hidden>
-    <!-- Floating Top Capsule Dock -->
+    <!-- Top Executive Dock -->
     <header class="dock">
-      <div class="dock-status">
-        <span class="pulse-dot" aria-hidden="true"></span>
-        <span id="dock-brand" class="dock-brand">共享空间</span>
-        <span class="dock-sep" aria-hidden="true">·</span>
-        <span class="dock-cap">1 GB / 件</span>
+      <div class="dock-left">
+        <div class="dock-status">
+          <span class="pulse-dot" aria-hidden="true"></span>
+          <span id="dock-brand" class="dock-brand">共享空间</span>
+          <span class="dock-sep" aria-hidden="true">·</span>
+          <span class="dock-cap">1 GB / 件</span>
+        </div>
+        <span id="dock-metrics" class="dock-metrics" hidden></span>
       </div>
 
-      <div id="admin-space-wrap" class="admin-space-wrap" hidden>
-        <span class="admin-badge">管理员</span>
-        <select id="admin-space-select" class="admin-space-select" aria-label="切换好友空间"></select>
-      </div>
+      <div class="dock-right">
+        <div id="admin-space-wrap" class="admin-space-wrap" hidden>
+          <span class="admin-badge">管理员</span>
+          <select id="admin-space-select" class="admin-space-select" aria-label="切换好友空间"></select>
+        </div>
 
-      <button id="btn-lock" class="dock-lock" type="button">
-        <svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-          <rect x="3" y="7.2" width="10" height="6.8" rx="2"/>
-          <path d="M5.5 7.2V5a2.5 2.5 0 0 1 5 0v2.2"/>
-        </svg>
-        <span>锁定退出</span>
-      </button>
+        <button id="btn-lock" class="dock-lock" type="button">
+          <svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <rect x="3" y="7.2" width="10" height="6.8" rx="2"/>
+            <path d="M5.5 7.2V5a2.5 2.5 0 0 1 5 0v2.2"/>
+          </svg>
+          <span>锁定退出</span>
+        </button>
+      </div>
     </header>
 
-    <!-- Main Crystal Sheet -->
-    <main class="crystal-sheet">
-      <input id="file-picker" type="file" multiple hidden>
-
-      <!-- Upper Zone: Upload Stage -->
-      <div class="upload-zone">
-        <!-- State A: Empty Hero Stage -->
-        <div id="drop-empty" class="drop-empty" role="button" tabindex="0" aria-label="选择或拖入文件上传">
-          <div class="fan-illustration" aria-hidden="true">
-            <div class="fan-card fan-left">
-              <svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
-                <rect x="2.5" y="3.5" width="15" height="13" rx="2.5"/>
-                <circle cx="7" cy="8" r="1.3"/>
-                <path d="m17.5 13-4-4-6.5 6.5"/>
-              </svg>
-            </div>
-            <div class="fan-card fan-right">
-              <svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
-                <path d="M11.5 2.5H5.5a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2h9a2 2 0 0 0 2-2v-8l-5-5Z"/>
-                <path d="M11.5 2.5v5h5"/>
-              </svg>
-            </div>
-            <div class="fan-card fan-center">
-              <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-                <path d="M12 16V5"/>
-                <path d="m7.5 9.5 4.5-4.5 4.5 4.5"/>
-                <path d="M6 19h12"/>
-              </svg>
-            </div>
-          </div>
-
-          <h2 class="empty-title">
-            <span class="desktop-only">拖拽文件至此，或点击添加</span>
-            <span class="mobile-only">轻触添加需要投递的文件</span>
-          </h2>
-          <p class="empty-sub">支持一次多选任意格式 · 单个文件上限 1 GB</p>
-
-          <span class="empty-cta">
-            <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" aria-hidden="true">
-              <path d="M8 3v10M3 8h10"/>
-            </svg>
-            <span>选择文件（可多选）</span>
-          </span>
+    <!-- Desktop Two-Column Split (Aside Sticky Upload & Inbox / Main Chronological Archive) -->
+    <main class="workspace-grid">
+      <aside class="aside-pane sheet-card">
+        <div class="pane-header">
+          <h2 class="pane-title">投递与收件箱</h2>
+          <span class="pane-sub">支持批量上传与归档</span>
         </div>
+        <input id="file-picker" type="file" multiple hidden>
 
-        <!-- State B: Active Multi-File Queue -->
-        <div id="drop-queue" class="drop-queue" hidden>
-          <div class="queue-head">
-            <div class="queue-summary">
-              <h2 id="queue-title" class="queue-title">已选 0 个文件</h2>
-              <span id="queue-meta" class="queue-meta">0 B</span>
-            </div>
-            <div class="queue-tools">
-              <button id="btn-add-more" class="tool-pill" type="button">
-                <svg viewBox="0 0 14 14" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
-                  <path d="M7 2v10M2 7h10"/>
+        <div class="upload-zone">
+          <!-- State A: Empty Hero Stage -->
+          <div id="drop-empty" class="drop-empty" role="button" tabindex="0" aria-label="选择或拖入文件上传">
+            <div class="fan-illustration" aria-hidden="true">
+              <div class="fan-card fan-left">
+                <svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+                  <rect x="2.5" y="3.5" width="15" height="13" rx="2.5"/>
+                  <circle cx="7" cy="8" r="1.3"/>
+                  <path d="m17.5 13-4-4-6.5 6.5"/>
                 </svg>
-                <span>继续添加</span>
-              </button>
-              <button id="btn-clear" class="tool-ghost" type="button">清空</button>
+              </div>
+              <div class="fan-card fan-right">
+                <svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M11.5 2.5H5.5a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2h9a2 2 0 0 0 2-2v-8l-5-5Z"/>
+                  <path d="M11.5 2.5v5h5"/>
+                </svg>
+              </div>
+              <div class="fan-card fan-center">
+                <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M12 16V5"/>
+                  <path d="m7.5 9.5 4.5-4.5 4.5 4.5"/>
+                  <path d="M6 19h12"/>
+                </svg>
+              </div>
+            </div>
+
+            <h2 class="empty-title">
+              <span class="desktop-only">拖拽文件至此，或点击添加</span>
+              <span class="mobile-only">轻触添加需要投递的文件</span>
+            </h2>
+            <p class="empty-sub">支持多选任意格式 · 单文件上限 1 GB</p>
+
+            <span class="empty-cta">
+              <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" aria-hidden="true">
+                <path d="M8 3v10M3 8h10"/>
+              </svg>
+              <span>选择文件</span>
+            </span>
+          </div>
+
+          <!-- State B: Active Multi-File Queue -->
+          <div id="drop-queue" class="drop-queue" hidden>
+            <div class="queue-head">
+              <div class="queue-summary">
+                <h2 id="queue-title" class="queue-title">已选 0 个文件</h2>
+                <span id="queue-meta" class="queue-meta">0 B</span>
+              </div>
+              <div class="queue-tools">
+                <button id="btn-add-more" class="tool-pill" type="button">
+                  <svg viewBox="0 0 14 14" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+                    <path d="M7 2v10M2 7h10"/>
+                  </svg>
+                  <span>继续添加</span>
+                </button>
+                <button id="btn-clear" class="tool-ghost" type="button">清空</button>
+              </div>
+            </div>
+
+            <div id="overall-bar-wrap" class="overall-bar-wrap" hidden>
+              <div id="overall-bar" class="overall-bar"></div>
+            </div>
+
+            <ul id="file-list" class="file-list" aria-label="待上传文件列表"></ul>
+
+            <div class="queue-foot">
+              <button id="btn-primary-upload" class="primary-upload-btn" type="button">开始上传</button>
             </div>
           </div>
 
-          <div id="overall-bar-wrap" class="overall-bar-wrap" hidden>
-            <div id="overall-bar" class="overall-bar"></div>
-          </div>
+          <p id="uppy-toast" class="uppy-toast" role="alert" hidden></p>
+          <div id="receipt-root" class="receipt-root" hidden></div>
+        </div>
+      </aside>
 
-          <ul id="file-list" class="file-list" aria-label="待上传文件列表"></ul>
-
-          <div class="queue-foot">
-            <button id="btn-primary-upload" class="primary-upload-btn" type="button">开始上传</button>
-          </div>
+      <section class="library-pane sheet-card" aria-label="交付档案库">
+        <div class="pane-header">
+          <h2 class="pane-title">交付档案库</h2>
+          <span id="library-sub" class="pane-sub">按月份时间倒序归档</span>
         </div>
 
-        <p id="uppy-toast" class="uppy-toast" role="alert" hidden></p>
-        <div id="receipt-root" class="receipt-root" hidden></div>
-      </div>
-
-      <!-- Lower Zone: Shared Library & History -->
-      <div class="tray-zone">
-        <div id="tray-toolbar" class="tray-toolbar">
-          <div id="delivery-tabs" class="tray-tabs" role="group" aria-label="内容分类">
-            <button type="button" class="tray-tab is-active" data-tab="all" aria-pressed="true">全部</button>
-            <button type="button" class="tray-tab" data-tab="latest" aria-pressed="false">最新共享</button>
-            <button type="button" class="tray-tab" data-tab="archive" aria-pressed="false">往期内容</button>
-            <button type="button" class="tray-tab" data-tab="reference" aria-pressed="false">常用资料</button>
+        <div class="tray-zone">
+          <div id="tray-toolbar" class="tray-toolbar">
+            <div id="delivery-tabs" class="tray-tabs" role="group" aria-label="内容分类">
+              <button type="button" class="tray-tab is-active" data-tab="all" aria-pressed="true">全部</button>
+              <button type="button" class="tray-tab" data-tab="latest" aria-pressed="false">最新共享</button>
+              <button type="button" class="tray-tab" data-tab="archive" aria-pressed="false">往期内容</button>
+              <button type="button" class="tray-tab" data-tab="reference" aria-pressed="false">常用资料</button>
+            </div>
+            <div class="tray-search-wrap">
+              <svg class="tray-search-ico" viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <circle cx="7.2" cy="7.2" r="4.6"/>
+                <path d="m10.7 10.7 3 3"/>
+              </svg>
+              <input id="delivery-search" class="tray-search" type="search" placeholder="搜索文件名、批号、月份或备注…" aria-label="筛选共享文件" autocomplete="off">
+            </div>
           </div>
-          <div class="tray-search-wrap">
-            <svg class="tray-search-ico" viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <circle cx="7.2" cy="7.2" r="4.6"/>
-              <path d="m10.7 10.7 3 3"/>
-            </svg>
-            <input id="delivery-search" class="tray-search" type="search" placeholder="搜索文件名、分组或备注…" aria-label="筛选共享文件" autocomplete="off">
+
+          <div id="delivery-root" class="delivery-root" aria-live="polite">
+            <p class="delivery-state">解锁后加载共享内容…</p>
           </div>
         </div>
-
-        <div id="delivery-root" class="delivery-root" aria-live="polite">
-          <p class="delivery-state">解锁后加载共享内容…</p>
-        </div>
-      </div>
+      </section>
     </main>
+  </div>
+</div>
+
+<!-- Floating Batch Email Selection Bar -->
+<div id="selection-bar" class="selection-bar" role="region" aria-label="已选邮件附件" hidden>
+  <div class="selection-info">
+    <span id="selection-count" class="selection-count">已选 0 份文件</span>
+    <span id="selection-bytes" class="selection-bytes">0 B</span>
+  </div>
+  <div class="selection-actions">
+    <button id="selection-clear" class="tool-ghost" type="button">清空选择</button>
+    <button id="selection-email" class="selection-btn-primary" type="button">
+      <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <rect x="1.8" y="3.2" width="12.4" height="9.6" rx="1.6"/>
+        <path d="m2.5 4.2 5.5 4.1 5.5-4.1"/>
+      </svg>
+      <span>邮件发送</span>
+    </button>
+  </div>
+</div>
+
+<!-- AI Bilingual Email Composer Modal -->
+<div id="email-modal" class="pdf-modal" role="dialog" aria-modal="true" aria-labelledby="email-modal-title" hidden>
+  <div class="pdf-dialog email-dialog">
+    <header class="pdf-bar">
+      <div class="pdf-bar-left">
+        <span id="email-modal-title" class="pdf-title">AI 双语邮件整理</span>
+        <span id="email-source-pill" class="batch-pill is-lang">准备中</span>
+      </div>
+      <div class="pdf-bar-tools">
+        <button id="email-regenerate" class="pdf-tool-pill" type="button" title="调用 DeepSeek 重新润色标题与双语正文">AI 重新润色</button>
+        <button id="email-close" class="pdf-tool-btn is-close" type="button" title="关闭 (Esc)" aria-label="关闭邮件弹窗">✕</button>
+      </div>
+    </header>
+
+    <div class="email-body">
+      <div id="email-chips" class="email-chips" aria-label="已选附件列表"></div>
+      <div id="email-status-bar" class="email-status-bar">正在准备文件并生成英文优先双语文案…</div>
+
+      <div class="email-field">
+        <label class="email-label" for="email-to">
+          <span>收件人邮箱（选填，也可直接在邮件客户端中挑选）</span>
+        </label>
+        <input id="email-to" class="email-input" type="text" placeholder="例如 qa@partner.com, regulatory@company.com" autocomplete="off">
+      </div>
+
+      <div class="email-field">
+        <label class="email-label" for="email-subject">
+          <span>邮件标题（已清洗文件名）</span>
+        </label>
+        <input id="email-subject" class="email-input" type="text" placeholder="正在润色标题…" autocomplete="off">
+      </div>
+
+      <div class="email-field">
+        <label class="email-label" for="email-content">
+          <span>双语正文（先英文后中文，可随时微调）</span>
+        </label>
+        <textarea id="email-content" class="email-textarea" placeholder="正在生成专业商务双语正文…"></textarea>
+      </div>
+    </div>
+
+    <footer class="email-footer">
+      <div class="email-footer-secondary">
+        <button id="email-copy-btn" class="pdf-tool-pill" type="button">复制文案</button>
+        <button id="email-mailto-btn" class="pdf-tool-pill" type="button" title="在默认邮箱打开文案并按需触发下载">默认邮箱</button>
+        <button id="email-eml-btn" class="pdf-tool-pill" type="button" hidden>下载 .eml 草稿</button>
+      </div>
+      <div class="email-footer-primary">
+        <button id="email-primary-btn" class="selection-btn-primary" type="button">准备中…</button>
+      </div>
+    </footer>
   </div>
 </div>
 

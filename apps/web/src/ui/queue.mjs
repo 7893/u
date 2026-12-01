@@ -6,7 +6,7 @@ import {
   releaseWake,
   resetUploadSpeedState,
   updateBatchSpeedSample,
-} from "../lib/uploader.mjs";
+} from "../services/uploader.mjs";
 
 const renderedRowCache = new Map();
 let renderedOrderSig = "";

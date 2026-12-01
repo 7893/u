@@ -16,6 +16,7 @@ use sha2::{Digest, Sha256};
 use tokio::fs;
 use tokio::io::AsyncWriteExt;
 
+use crate::ai_draft::{generate_email_draft, DraftCache, DraftTransport, ResolvedAttachmentMeta};
 use crate::auth::{
     authenticate_passkey, build_clear_cookie, build_session_cookie, extract_cookie, now_unix,
     sign_session, verify_session_token, Role, SessionClaims,
@@ -23,8 +24,8 @@ use crate::auth::{
 use crate::config::{bytes_to_hex, Config, PublicSpaceSummary};
 use crate::db::{Db, InboxReceipt};
 use crate::spaces::{
-    resolve_authorized_space, resolve_inbox_file_path, sanitize_rel_path, sanitize_upload_filename,
-    SpaceAccessError,
+    parse_upload_stored_name, resolve_authorized_space, resolve_inbox_file_path, sanitize_rel_path,
+    sanitize_upload_filename, SpaceAccessError,
 };
 
 #[derive(Clone, Copy, Debug, Default)]
@@ -39,6 +40,9 @@ pub struct AppState {
     pub db: Db,
     pub dl_debounce: Mutex<HashMap<(String, String), i64>>,
     pub auth_failures: Mutex<HashMap<String, AuthAttemptState>>,
+    pub draft_rate: Mutex<HashMap<String, (i64, u32)>>,
+    pub draft_cache: DraftCache,
+    pub draft_transport: Arc<dyn DraftTransport>,
     pub seq: Mutex<u64>,
 }
 
@@ -168,6 +172,7 @@ pub fn build_router(state: Arc<AppState>) -> Router {
         .route("/u/view/{*path}", get(handle_file_view))
         .route("/u/inbox/files/{*path}", get(handle_inbox_download))
         .route("/u/inbox/view/{*path}", get(handle_inbox_view))
+        .route("/u/email/draft", post(handle_email_draft))
         .route(
             "/u/admin/inbox/{space}/{name}",
             delete(handle_admin_delete_inbox),
@@ -630,6 +635,202 @@ async fn handle_admin_delete_inbox(
     }
     let _ = state.db.delete_inbox_item(&space.id, &raw_name);
     StatusCode::NO_CONTENT.into_response()
+}
+
+#[derive(Deserialize)]
+struct DraftAttachmentReq {
+    kind: String,
+    path: String,
+}
+
+#[derive(Deserialize)]
+struct EmailDraftRequest {
+    space: Option<String>,
+    #[serde(default)]
+    attachments: Vec<DraftAttachmentReq>,
+}
+
+#[derive(Deserialize)]
+struct ManifestFileRow {
+    name: Option<String>,
+    path: Option<String>,
+    desc: Option<String>,
+    lang: Option<String>,
+    pages: Option<u64>,
+}
+
+#[derive(Deserialize)]
+struct ManifestBatchRow {
+    date: Option<String>,
+    title: Option<String>,
+    #[serde(default)]
+    files: Vec<ManifestFileRow>,
+}
+
+#[derive(Deserialize)]
+struct ManifestDoc {
+    #[serde(default)]
+    batches: Vec<ManifestBatchRow>,
+    #[serde(default)]
+    references: Vec<ManifestFileRow>,
+}
+
+fn check_draft_rate(state: &AppState, ip: &str, now: i64) -> Option<i64> {
+    let Ok(mut map) = state.draft_rate.lock() else {
+        return None;
+    };
+    if map.len() > 4096 {
+        map.retain(|_, (ws, _)| now - *ws < 120);
+    }
+    let entry = map.entry(ip.to_string()).or_insert((now, 0));
+    if now - entry.0 >= 60 {
+        entry.0 = now;
+        entry.1 = 0;
+    }
+    if entry.1 >= 15 {
+        return Some((60 - (now - entry.0)).max(1));
+    }
+    entry.1 += 1;
+    None
+}
+
+async fn handle_email_draft(
+    State(state): State<Arc<AppState>>,
+    headers: HeaderMap,
+    Json(req): Json<EmailDraftRequest>,
+) -> Response {
+    let session = match authenticate_request(&state, &headers) {
+        Ok(s) => s,
+        Err(st) => return empty_status(st),
+    };
+    let space = match resolve_authorized_space(&state.config, &session, req.space.as_deref()) {
+        Ok(s) => s,
+        Err(err) => return map_space_err(err),
+    };
+    if req.attachments.is_empty() || req.attachments.len() > 12 {
+        return empty_status(StatusCode::BAD_REQUEST);
+    }
+
+    let ip = client_ip(&headers);
+    let now = now_unix();
+    if let Some(retry_after) = check_draft_rate(&state, &ip, now) {
+        let mut resp = empty_status(StatusCode::TOO_MANY_REQUESTS);
+        if let Ok(hdr) = HeaderValue::from_str(&retry_after.to_string()) {
+            resp.headers_mut().insert("Retry-After", hdr);
+        }
+        return resp;
+    }
+
+    let manifest_doc = fs::read(&space.manifest_path)
+        .await
+        .ok()
+        .and_then(|bytes| serde_json::from_slice::<ManifestDoc>(&bytes).ok());
+
+    let mut manifest_meta: HashMap<String, (Option<String>, Option<String>, ManifestFileRow)> =
+        HashMap::new();
+    if let Some(doc) = manifest_doc {
+        for batch in doc.batches {
+            for f in batch.files {
+                if let Some(ref p) = f.path {
+                    manifest_meta.insert(p.clone(), (batch.title.clone(), batch.date.clone(), f));
+                }
+            }
+        }
+        for r in doc.references {
+            if let Some(ref p) = r.path {
+                manifest_meta.insert(p.clone(), (Some("常用参考资料库".to_string()), None, r));
+            }
+        }
+    }
+
+    let mut resolved = Vec::with_capacity(req.attachments.len());
+    let mut total_bytes: u64 = 0;
+
+    for item in &req.attachments {
+        let kind = item.kind.trim();
+        let raw_path = item.path.trim();
+        if kind == "delivery" {
+            let Some(rel) = sanitize_rel_path(raw_path) else {
+                return empty_status(StatusCode::NOT_FOUND);
+            };
+            let disk = space.deliverables_dir.join(&rel);
+            let Ok(meta) = fs::metadata(&disk).await else {
+                return empty_status(StatusCode::NOT_FOUND);
+            };
+            if !meta.is_file() {
+                return empty_status(StatusCode::NOT_FOUND);
+            }
+            let size = meta.len();
+            total_bytes = total_bytes.saturating_add(size);
+            let fallback_name = disk
+                .file_name()
+                .and_then(|s| s.to_str())
+                .unwrap_or("document")
+                .to_string();
+            let (batch_title, batch_date, name, desc, lang, pages) =
+                if let Some((bt, bd, mf)) = manifest_meta.get(&rel) {
+                    (
+                        bt.clone(),
+                        bd.clone(),
+                        mf.name.clone().unwrap_or(fallback_name),
+                        mf.desc.clone(),
+                        mf.lang.clone(),
+                        mf.pages,
+                    )
+                } else {
+                    (None, None, fallback_name, None, None, None)
+                };
+            resolved.push(ResolvedAttachmentMeta {
+                kind: "delivery".to_string(),
+                path: rel,
+                name,
+                bytes: size,
+                batch_title,
+                batch_date,
+                desc,
+                lang,
+                pages,
+            });
+        } else if kind == "inbox" {
+            let Some((disk, _subrel)) = resolve_inbox_file_path(space, raw_path) else {
+                return empty_status(StatusCode::NOT_FOUND);
+            };
+            let Ok(meta) = fs::metadata(&disk).await else {
+                return empty_status(StatusCode::NOT_FOUND);
+            };
+            if !meta.is_file() {
+                return empty_status(StatusCode::NOT_FOUND);
+            }
+            let size = meta.len();
+            total_bytes = total_bytes.saturating_add(size);
+            let (clean_name, _) = parse_upload_stored_name(raw_path);
+            resolved.push(ResolvedAttachmentMeta {
+                kind: "inbox".to_string(),
+                path: raw_path.to_string(),
+                name: clean_name,
+                bytes: size,
+                batch_title: Some("已收上传文件 / Uploaded File".to_string()),
+                batch_date: None,
+                desc: None,
+                lang: None,
+                pages: None,
+            });
+        } else {
+            return empty_status(StatusCode::BAD_REQUEST);
+        }
+    }
+
+    let draft = generate_email_draft(
+        &state.config.ai,
+        &state.draft_cache,
+        state.draft_transport.as_ref(),
+        &space.id,
+        &resolved,
+        total_bytes,
+        now,
+    )
+    .await;
+    (StatusCode::OK, Json(draft)).into_response()
 }
 
 pub fn run_server_addr(config: &Config) -> SocketAddr {

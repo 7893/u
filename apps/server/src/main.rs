@@ -1,3 +1,4 @@
+mod ai_draft;
 mod auth;
 mod config;
 mod db;
@@ -9,6 +10,7 @@ use std::sync::{Arc, Mutex};
 
 use tokio::net::TcpListener;
 
+use crate::ai_draft::{CurlDraftTransport, DraftCache};
 use crate::config::Config;
 use crate::db::Db;
 use crate::routes::{build_router, run_server_addr, AppState};
@@ -44,6 +46,9 @@ async fn main() {
         db,
         dl_debounce: Mutex::new(HashMap::new()),
         auth_failures: Mutex::new(HashMap::new()),
+        draft_rate: Mutex::new(HashMap::new()),
+        draft_cache: DraftCache::default(),
+        draft_transport: Arc::new(CurlDraftTransport),
         seq: Mutex::new(0),
     });
 
@@ -73,10 +78,30 @@ mod tests {
     use tempfile::TempDir;
     use tower::ServiceExt;
 
+    use crate::ai_draft::{CurlDraftTransport, DraftCache, DraftTransport};
     use crate::auth::{sign_session, verify_session_token, Role, SessionClaims};
-    use crate::config::{sha256_hex, Config};
+    use crate::config::{sha256_hex, AiConfig, Config};
     use crate::db::Db;
     use crate::routes::{build_router, AppState};
+
+    struct MockDraftTransport {
+        reply: Result<String, String>,
+        calls: std::sync::atomic::AtomicUsize,
+    }
+
+    impl DraftTransport for MockDraftTransport {
+        fn complete<'a>(
+            &'a self,
+            _ai: &'a AiConfig,
+            _system_prompt: &'a str,
+            _user_prompt: &'a str,
+        ) -> std::pin::Pin<Box<dyn std::future::Future<Output = Result<String, String>> + Send + 'a>>
+        {
+            self.calls.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            let out = self.reply.clone();
+            Box::pin(async move { out })
+        }
+    }
 
     fn setup_fixture() -> (TempDir, Arc<AppState>, String, String, String) {
         let tmp = TempDir::new().unwrap();
@@ -159,6 +184,9 @@ mod tests {
             db,
             dl_debounce: Mutex::new(HashMap::new()),
             auth_failures: Mutex::new(HashMap::new()),
+            draft_rate: Mutex::new(HashMap::new()),
+            draft_cache: DraftCache::default(),
+            draft_transport: Arc::new(CurlDraftTransport),
             seq: Mutex::new(0),
         });
         (tmp, state, default_key, bob_key, admin_key)
@@ -440,6 +468,9 @@ mod tests {
             db: Db::open(&state.config.db_path).unwrap(),
             dl_debounce: Mutex::new(HashMap::new()),
             auth_failures: Mutex::new(HashMap::new()),
+            draft_rate: Mutex::new(HashMap::new()),
+            draft_cache: DraftCache::default(),
+            draft_transport: Arc::new(CurlDraftTransport),
             seq: Mutex::new(0),
         });
         let app = build_router(capped_state);
@@ -458,5 +489,200 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(r.status(), StatusCode::INSUFFICIENT_STORAGE);
+    }
+
+    #[tokio::test]
+    async fn email_draft_enforces_auth_space_isolation_and_caches_ai_copy() {
+        let (tmp, base_state, default_key, bob_key, _admin_key) = setup_fixture();
+        fs::write(
+            tmp.path()
+                .join("data/deliverables/batches/b1/25559Z_AMBROX_CINA.pdf"),
+            b"%PDF-1.6 test payload",
+        )
+        .unwrap();
+        fs::write(
+            tmp.path()
+                .join("data/spaces/bob/deliverables/batches/b2/secret.pdf"),
+            b"%PDF-1.6 bob secret",
+        )
+        .unwrap();
+
+        let mut cfg = base_state.config.clone();
+        cfg.ai = AiConfig {
+            provider: "deepseek".to_string(),
+            api_key: Some("ds-test-key".to_string()),
+            model: "deepseek-chat".to_string(),
+            endpoint: "https://api.deepseek.com/chat/completions".to_string(),
+            timeout_secs: 10,
+        };
+        let mock_transport = Arc::new(MockDraftTransport {
+            reply: Ok(r#"```json
+{"subject": "Ambroxol Batch 25559Z COA | 批检验报告", "body": "Dear Team,\n\nPlease find attached Batch 25559Z COA.\n\n---\n\n您好：\n\n随信附上 25559Z 批次检验报告。"}
+```"#
+            .to_string()),
+            calls: std::sync::atomic::AtomicUsize::new(0),
+        });
+        let state = Arc::new(AppState {
+            config: cfg,
+            db: Db::open(&base_state.config.db_path).unwrap(),
+            dl_debounce: Mutex::new(HashMap::new()),
+            auth_failures: Mutex::new(HashMap::new()),
+            draft_rate: Mutex::new(HashMap::new()),
+            draft_cache: DraftCache::default(),
+            draft_transport: mock_transport.clone(),
+            seq: Mutex::new(0),
+        });
+        let app = build_router(state);
+
+        // Unauthenticated fails 401
+        let unauth = app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method("POST")
+                    .uri("/u/email/draft")
+                    .header("Content-Type", "application/json")
+                    .body(Body::from(
+                        r#"{"attachments":[{"kind":"delivery","path":"batches/b1/25559Z_AMBROX_CINA.pdf"}]}"#,
+                    ))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(unauth.status(), StatusCode::UNAUTHORIZED);
+
+        // Friend Bob cannot access default space
+        let (_, bob_cookie, _) = login_cookie(&app, &bob_key).await;
+        let cross = app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method("POST")
+                    .uri("/u/email/draft")
+                    .header("Cookie", &bob_cookie)
+                    .header("Content-Type", "application/json")
+                    .body(Body::from(
+                        r#"{"space":"default","attachments":[{"kind":"delivery","path":"batches/b1/25559Z_AMBROX_CINA.pdf"}]}"#,
+                    ))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(cross.status(), StatusCode::FORBIDDEN);
+
+        // Path traversal fails 404
+        let (_, alice_cookie, _) = login_cookie(&app, &default_key).await;
+        let trav = app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method("POST")
+                    .uri("/u/email/draft")
+                    .header("Cookie", &alice_cookie)
+                    .header("Content-Type", "application/json")
+                    .body(Body::from(
+                        r#"{"attachments":[{"kind":"delivery","path":"../etc/spaces.json"}]}"#,
+                    ))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(trav.status(), StatusCode::NOT_FOUND);
+
+        // Valid mixed selection (delivery + inbox) hits AI once, then hits cache
+        let payload = r#"{"attachments":[{"kind":"delivery","path":"batches/b1/25559Z_AMBROX_CINA.pdf"},{"kind":"inbox","path":"20261130_120000_abcdef_note.txt"}]}"#;
+        let first = app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method("POST")
+                    .uri("/u/email/draft")
+                    .header("Cookie", &alice_cookie)
+                    .header("Content-Type", "application/json")
+                    .body(Body::from(payload))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(first.status(), StatusCode::OK);
+        let first_body = first.into_body().collect().await.unwrap().to_bytes();
+        let first_json: serde_json::Value = serde_json::from_slice(&first_body).unwrap();
+        assert_eq!(first_json["source"], "deepseek");
+        assert!(first_json["subject"]
+            .as_str()
+            .unwrap()
+            .contains("Ambroxol Batch 25559Z"));
+        assert!(first_json["body"].as_str().unwrap().contains("---"));
+        assert_eq!(
+            mock_transport
+                .calls
+                .load(std::sync::atomic::Ordering::SeqCst),
+            1
+        );
+
+        let second = app
+            .oneshot(
+                Request::builder()
+                    .method("POST")
+                    .uri("/u/email/draft")
+                    .header("Cookie", &alice_cookie)
+                    .header("Content-Type", "application/json")
+                    .body(Body::from(payload))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(second.status(), StatusCode::OK);
+        let second_body = second.into_body().collect().await.unwrap().to_bytes();
+        let second_json: serde_json::Value = serde_json::from_slice(&second_body).unwrap();
+        assert_eq!(second_json["source"], "cache");
+        assert_eq!(
+            mock_transport
+                .calls
+                .load(std::sync::atomic::Ordering::SeqCst),
+            1
+        );
+    }
+
+    #[tokio::test]
+    async fn email_draft_falls_back_gracefully_without_key() {
+        let (_tmp, base_state, default_key, _, _) = setup_fixture();
+        let mut cfg = base_state.config.clone();
+        cfg.ai.api_key = None;
+        let state = Arc::new(AppState {
+            config: cfg,
+            db: Db::open(&base_state.config.db_path).unwrap(),
+            dl_debounce: Mutex::new(HashMap::new()),
+            auth_failures: Mutex::new(HashMap::new()),
+            draft_rate: Mutex::new(HashMap::new()),
+            draft_cache: DraftCache::default(),
+            draft_transport: base_state.draft_transport.clone(),
+            seq: Mutex::new(0),
+        });
+        let app = build_router(state);
+        let (_, cookie, _) = login_cookie(&app, &default_key).await;
+
+        let resp = app
+            .oneshot(
+                Request::builder()
+                    .method("POST")
+                    .uri("/u/email/draft")
+                    .header("Cookie", &cookie)
+                    .header("Content-Type", "application/json")
+                    .body(Body::from(
+                        r#"{"attachments":[{"kind":"inbox","path":"20261124_000100_123456_old.txt"}]}"#,
+                    ))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(resp.status(), StatusCode::OK);
+        let body = resp.into_body().collect().await.unwrap().to_bytes();
+        let json: serde_json::Value = serde_json::from_slice(&body).unwrap();
+        assert_eq!(json["source"], "fallback");
+        let b = json["body"].as_str().unwrap();
+        let en_idx = b.find("Dear Colleagues").unwrap();
+        let zh_idx = b.find("您好").unwrap();
+        assert!(en_idx < zh_idx);
     }
 }
