@@ -72,7 +72,7 @@ def commit_batch(base, stage, owner, group, keep_releases=2, space_id=None):
     with tempfile.TemporaryDirectory(prefix=".incoming-", dir=batch_parent) as temporary:
         prepared = Path(temporary)
         os.chown(prepared, owner, group)
-        prepared.chmod(0o750)
+        prepared.chmod(0o770)
         for item in batch["files"]:
             filename = item["name"]
             path = prepared / filename
@@ -82,7 +82,7 @@ def commit_batch(base, stage, owner, group, keep_releases=2, space_id=None):
             if path.stat().st_size != item["bytes"] or digest != request["checksums"][filename]:
                 raise ValueError(f"Staged file differs from source: {filename}")
             os.chown(path, owner, group)
-            path.chmod(0o640)
+            path.chmod(0o660)
             item["path"] = f"batches/{batch['id']}/{release}/{filename}"
 
         with (history / "publish.lock").open("a") as lock:
@@ -112,7 +112,7 @@ def commit_batch(base, stage, owner, group, keep_releases=2, space_id=None):
             try:
                 next_manifest.write_bytes(manifest_bytes)
                 os.chown(next_manifest, owner, group)
-                next_manifest.chmod(0o644)
+                next_manifest.chmod(0o664)
                 prepared.rename(target)
                 # Stop serving the old precompressed copy before switching the JSON.
                 # Nginx can gzip the current JSON dynamically.

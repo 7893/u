@@ -177,6 +177,7 @@ pub fn build_router(state: Arc<AppState>) -> Router {
             "/u/admin/inbox/{space}/{name}",
             delete(handle_admin_delete_inbox),
         )
+        .route("/u/admin/delete", post(handle_admin_delete_batch))
         .merge(upload_route)
         .layer(DefaultBodyLimit::max(64 * 1024))
         .with_state(state)
@@ -635,6 +636,185 @@ async fn handle_admin_delete_inbox(
     }
     let _ = state.db.delete_inbox_item(&space.id, &raw_name);
     StatusCode::NO_CONTENT.into_response()
+}
+
+#[derive(Deserialize)]
+struct AdminDeleteRequest {
+    space: Option<String>,
+    #[serde(default)]
+    items: Vec<DraftAttachmentReq>,
+}
+
+#[derive(Serialize)]
+struct AdminDeleteResponse {
+    deleted: usize,
+    failed: usize,
+}
+
+static MANIFEST_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+fn prune_manifest_entries(
+    manifest_path: &std::path::Path,
+    removed: &std::collections::HashSet<String>,
+) -> Result<(), String> {
+    if removed.is_empty() || !manifest_path.is_file() {
+        return Ok(());
+    }
+    let _guard = MANIFEST_LOCK
+        .lock()
+        .map_err(|_| "manifest lock".to_string())?;
+    let raw = std::fs::read(manifest_path).map_err(|e| format!("read manifest: {e}"))?;
+    let mut doc: serde_json::Value =
+        serde_json::from_slice(&raw).map_err(|e| format!("parse manifest: {e}"))?;
+
+    if let Some(batches) = doc.get_mut("batches").and_then(|v| v.as_array_mut()) {
+        batches.retain_mut(|batch| {
+            let Some(files) = batch.get_mut("files").and_then(|v| v.as_array_mut()) else {
+                return true;
+            };
+            files.retain(|f| {
+                let p = f.get("path").and_then(|v| v.as_str()).unwrap_or("");
+                !removed.contains(p)
+            });
+            !files.is_empty()
+        });
+    }
+    if let Some(refs) = doc.get_mut("references").and_then(|v| v.as_array_mut()) {
+        refs.retain(|r| {
+            let p = r.get("path").and_then(|v| v.as_str()).unwrap_or("");
+            !removed.contains(p)
+        });
+    }
+
+    let out_bytes = serde_json::to_vec_pretty(&doc).map_err(|e| format!("encode manifest: {e}"))?;
+    let parent = manifest_path
+        .parent()
+        .ok_or_else(|| "manifest parent missing".to_string())?;
+    let tmp_path = parent.join(format!(".manifest-del-{}.tmp", std::process::id()));
+    std::fs::write(&tmp_path, [&out_bytes[..], b"\n"].concat())
+        .map_err(|e| format!("write tmp manifest: {e}"))?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let _ = std::fs::set_permissions(&tmp_path, std::fs::Permissions::from_mode(0o664));
+    }
+    if let Err(e) = std::fs::rename(&tmp_path, manifest_path) {
+        let _ = std::fs::remove_file(&tmp_path);
+        return Err(format!("replace manifest: {e}"));
+    }
+    let gz_path = manifest_path.with_extension("json.gz");
+    let _ = std::fs::remove_file(gz_path);
+    Ok(())
+}
+
+async fn prune_empty_delivery_dirs(
+    deliverables_dir: &std::path::Path,
+    file_path: &std::path::Path,
+) {
+    let mut cur = file_path.parent();
+    while let Some(dir) = cur {
+        if dir == deliverables_dir
+            || dir == deliverables_dir.join("batches")
+            || dir == deliverables_dir.join("reference")
+        {
+            break;
+        }
+        if fs::remove_dir(dir).await.is_err() {
+            break;
+        }
+        cur = dir.parent();
+    }
+}
+
+async fn handle_admin_delete_batch(
+    State(state): State<Arc<AppState>>,
+    headers: HeaderMap,
+    Json(req): Json<AdminDeleteRequest>,
+) -> Response {
+    let session = match authenticate_request(&state, &headers) {
+        Ok(s) => s,
+        Err(st) => return empty_status(st),
+    };
+    if session.role != Role::Admin {
+        return empty_status(StatusCode::FORBIDDEN);
+    }
+    let target_space_id = req
+        .space
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .unwrap_or(&session.space_id);
+    let Some(space) = state.config.space_by_id(target_space_id) else {
+        return empty_status(StatusCode::NOT_FOUND);
+    };
+    if req.items.is_empty() || req.items.len() > 100 {
+        return empty_status(StatusCode::BAD_REQUEST);
+    }
+
+    let mut deleted: usize = 0;
+    let mut failed: usize = 0;
+    let mut removed_deliveries = std::collections::HashSet::new();
+
+    for item in &req.items {
+        let kind = item.kind.trim();
+        let raw_path = item.path.trim();
+        if kind == "inbox" {
+            let Some((disk_path, _)) = resolve_inbox_file_path(space, raw_path) else {
+                failed += 1;
+                continue;
+            };
+            let rm_ok = match fs::remove_file(&disk_path).await {
+                Ok(()) => true,
+                Err(e) if e.kind() == std::io::ErrorKind::NotFound => true,
+                Err(_) => false,
+            };
+            if rm_ok {
+                let _ = state.db.delete_inbox_item(&space.id, raw_path);
+                deleted += 1;
+            } else {
+                failed += 1;
+            }
+        } else if kind == "delivery" {
+            let Some(rel) = sanitize_rel_path(raw_path) else {
+                failed += 1;
+                continue;
+            };
+            let disk_path = space.deliverables_dir.join(&rel);
+            let rm_ok = match fs::remove_file(&disk_path).await {
+                Ok(()) => {
+                    prune_empty_delivery_dirs(&space.deliverables_dir, &disk_path).await;
+                    true
+                }
+                Err(e) if e.kind() == std::io::ErrorKind::NotFound => true,
+                Err(_) => false,
+            };
+            if rm_ok {
+                removed_deliveries.insert(rel);
+                deleted += 1;
+            } else {
+                failed += 1;
+            }
+        } else {
+            failed += 1;
+        }
+    }
+
+    if !removed_deliveries.is_empty() {
+        let manifest_path = space.manifest_path.clone();
+        let res = tokio::task::spawn_blocking(move || {
+            prune_manifest_entries(&manifest_path, &removed_deliveries)
+        })
+        .await;
+        if !matches!(res, Ok(Ok(()))) {
+            return empty_status(StatusCode::INTERNAL_SERVER_ERROR);
+        }
+    }
+
+    (
+        StatusCode::OK,
+        Json(AdminDeleteResponse { deleted, failed }),
+    )
+        .into_response()
 }
 
 #[derive(Deserialize)]

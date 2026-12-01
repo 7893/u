@@ -120,6 +120,26 @@ export async function deleteAdminInboxFile(spaceId, storedName) {
   }
 }
 
+export async function deleteAdminBatch(spaceId, items) {
+  const res = await fetch("/u/admin/delete", {
+    method: "POST",
+    credentials: "same-origin",
+    cache: "no-store",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      space: spaceId || undefined,
+      items: items.map((it) => ({ kind: it.kind, path: it.path })),
+    }),
+  });
+  if (res.status === 401 || res.status === 403) {
+    throw new Error(`HTTP ${res.status}`);
+  }
+  if (!res.ok) {
+    throw new Error(`HTTP ${res.status}`);
+  }
+  return await res.json();
+}
+
 export async function fetchEmailDraft(attachments, spaceId = appState.activeSpace) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 16000);

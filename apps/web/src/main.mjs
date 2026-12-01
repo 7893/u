@@ -192,6 +192,7 @@ async function boot() {
     wireSelectionBar({
       onOpenComposer: (items) => openEmailComposer(items),
       onRefreshStats: refreshStatsInPlace,
+      onRefreshAll: () => loadWorkspace(),
     });
     wireEmailModal();
     renderSelectionBar();

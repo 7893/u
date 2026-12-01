@@ -72,7 +72,7 @@ function syncDeliverySelectionStates() {
   for (const bRef of batchSelectBtnRefs) {
     const allPicked = bRef.selItems.length > 0 && bRef.selItems.every((it) => isItemSelected(it));
     bRef.btn.classList.toggle("is-all-picked", allPicked);
-    bRef.btn.textContent = allPicked ? "取消本批" : "全选本批";
+    bRef.btn.textContent = allPicked ? (bRef.unselectLabel || "取消本批") : (bRef.selectLabel || "全选本批");
   }
 }
 
@@ -477,7 +477,26 @@ export function renderDeliveries({ onRefreshStats } = {}) {
       div.className = "tray-divider";
       const label = document.createElement("span");
       label.textContent = "常用参考资料库";
-      div.appendChild(label);
+
+      const refSelItems = refs.map((r) => toSelectionItem(r, { title: "常用参考资料库" }));
+      const refSelectBtn = document.createElement("button");
+      refSelectBtn.type = "button";
+      refSelectBtn.className = "batch-select-btn";
+      const refAllPicked = refSelItems.every((it) => isItemSelected(it));
+      refSelectBtn.classList.toggle("is-all-picked", refAllPicked);
+      refSelectBtn.textContent = refAllPicked ? "取消参考" : "全选参考";
+      refSelectBtn.addEventListener("click", () => {
+        const currentlyAll = refSelItems.every((it) => isItemSelected(it));
+        setItemsSelected(refSelItems, !currentlyAll);
+      });
+      batchSelectBtnRefs.push({
+        btn: refSelectBtn,
+        selItems: refSelItems,
+        selectLabel: "全选参考",
+        unselectLabel: "取消参考",
+      });
+
+      div.append(label, refSelectBtn);
       sec.appendChild(div);
       for (const r of refs) {
         sec.appendChild(buildDeliveryRow(r, "reference", { title: "常用参考资料库" }, onRefreshStats));

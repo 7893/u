@@ -111,6 +111,7 @@ test("sites-rs nginx templates validate signed cookies, routes, and placeholders
   for (const needle of [
     "location = /u/spaces",
     "location = /u/email/draft",
+    "location = /u/admin/delete",
     "location ^~ /u/inbox/files/",
     "location ^~ /u/inbox/view/",
     "location ^~ /u/admin/inbox/",

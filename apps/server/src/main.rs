@@ -830,4 +830,92 @@ mod tests {
             crate::ai_draft::build_provider_request(&cfg.ai, "sys", "usr", &[]);
         assert_eq!(body_txt["model"], "qwen-plus");
     }
+
+    #[tokio::test]
+    async fn admin_batch_delete_removes_mixed_files_and_forbids_friend() {
+        let (tmp, state, default_key, _bob_key, admin_key) = setup_fixture();
+        fs::write(
+            tmp.path()
+                .join("data/deliverables/batches/b1/25559Z_AMBROX_CINA.pdf"),
+            b"%PDF-1.6 batch payload",
+        )
+        .unwrap();
+        let manifest = serde_json::json!({
+            "version": 1,
+            "updated_at": "2026-12-01",
+            "batches": [{
+                "id": "b1",
+                "date": "2026-12-01",
+                "title": "Batch 1",
+                "status": "latest",
+                "files": [{
+                    "name": "25559Z_AMBROX_CINA.pdf",
+                    "path": "batches/b1/25559Z_AMBROX_CINA.pdf",
+                    "bytes": 21
+                }]
+            }],
+            "references": []
+        });
+        fs::write(
+            tmp.path().join("public/manifest.json"),
+            serde_json::to_vec_pretty(&manifest).unwrap(),
+        )
+        .unwrap();
+
+        let app = build_router(state);
+        let (_, friend_cookie, _) = login_cookie(&app, &default_key).await;
+        let payload = r#"{"space":"default","items":[{"kind":"delivery","path":"batches/b1/25559Z_AMBROX_CINA.pdf"},{"kind":"inbox","path":"20261130_120000_abcdef_note.txt"}]}"#;
+
+        // Friend must receive 403 Forbidden
+        let forbidden = app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method("POST")
+                    .uri("/u/admin/delete")
+                    .header("Cookie", &friend_cookie)
+                    .header("Content-Type", "application/json")
+                    .body(Body::from(payload))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(forbidden.status(), StatusCode::FORBIDDEN);
+        assert!(tmp
+            .path()
+            .join("data/deliverables/batches/b1/25559Z_AMBROX_CINA.pdf")
+            .exists());
+
+        // Admin batch deletes both delivery and inbox files, plus prunes manifest batch
+        let (_, admin_cookie, _) = login_cookie(&app, &admin_key).await;
+        let ok = app
+            .oneshot(
+                Request::builder()
+                    .method("POST")
+                    .uri("/u/admin/delete")
+                    .header("Cookie", &admin_cookie)
+                    .header("Content-Type", "application/json")
+                    .body(Body::from(payload))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(ok.status(), StatusCode::OK);
+        let body: serde_json::Value =
+            serde_json::from_slice(&ok.into_body().collect().await.unwrap().to_bytes()).unwrap();
+        assert_eq!(body["deleted"], 2);
+        assert_eq!(body["failed"], 0);
+        assert!(!tmp
+            .path()
+            .join("data/deliverables/batches/b1/25559Z_AMBROX_CINA.pdf")
+            .exists());
+        assert!(!tmp
+            .path()
+            .join("data/inbox/20261130_120000_abcdef_note.txt")
+            .exists());
+        let next_manifest: serde_json::Value =
+            serde_json::from_slice(&fs::read(tmp.path().join("public/manifest.json")).unwrap())
+                .unwrap();
+        assert_eq!(next_manifest["batches"].as_array().unwrap().len(), 0);
+    }
 }
