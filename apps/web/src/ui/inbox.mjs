@@ -10,8 +10,8 @@ import {
 import { appState, selectionKey, spaceQuerySuffix } from "../lib/state.mjs";
 import { emitTrack } from "../lib/telemetry.mjs";
 import { deleteAdminInboxFile } from "../services/api.mjs";
+import { dispatchEmailDirect } from "../services/email_sender.mjs";
 import { detectViewerKind, openPreview } from "../viewers/index.mjs";
-import { openEmailComposer } from "./email_modal.mjs";
 import { isItemSelected, onSelectionChange, toggleFileSelection } from "./selection_bar.mjs";
 
 const inboxSelectionRefs = new Map();
@@ -194,7 +194,7 @@ export function renderReceipts({ onRefreshStats } = {}) {
       mail.className = "receipt-btn";
       mail.textContent = "邮件";
       mail.addEventListener("click", () => {
-        openEmailComposer([selItem]);
+        dispatchEmailDirect([selItem], { triggerBtn: mail });
       });
       acts.appendChild(mail);
 

@@ -286,10 +286,10 @@
   display: flex;
   align-items: center;
   gap: 10px;
-  padding: 9px 10px;
+  padding: 10px 12px;
   border-radius: 10px;
-  background: var(--row-bg);
-  border: 1px solid var(--line);
+  background: var(--tray-bg);
+  border: 0;
 }
 
 .file-thumb {
@@ -423,13 +423,13 @@
 .uppy-toast.is-ok {
   background: var(--ok-bg);
   color: var(--ok-fg);
-  border: 1px solid var(--line);
+  border: 0;
 }
 
 .uppy-toast.is-info {
   background: var(--azure-tint);
   color: var(--azure-text);
-  border: 1px solid var(--line);
+  border: 0;
 }
 
 /* =========================================================
@@ -500,12 +500,12 @@
 }
 
 .receipt-groups {
-  border-top: 1px solid var(--line);
+  border: 0;
   background: transparent;
-  padding: 8px 16px 12px;
+  padding: 4px 14px 12px;
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 10px;
   max-height: 360px;
   overflow-y: auto;
   overscroll-behavior: contain;
@@ -522,7 +522,7 @@
   font-weight: 650;
   color: var(--azure-text);
   letter-spacing: 0.02em;
-  padding: 4px 0 6px;
+  padding: 4px 0 4px;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -534,6 +534,7 @@
   padding: 0;
   display: flex;
   flex-direction: column;
+  gap: 2px;
 }
 
 .receipt-item {
@@ -543,16 +544,14 @@
   justify-content: space-between;
   flex-wrap: wrap;
   gap: 8px 14px;
-  padding: 9px 8px;
+  padding: 8px 10px;
   border-radius: 8px;
   border: 0;
-  border-bottom: 1px solid var(--line);
   background: transparent;
   font-size: 12.5px;
   transition: background-color 0.14s ease;
 }
 
-.receipt-item:last-child { border-bottom: 0; }
 .receipt-item:hover { background: var(--row-bg); }
 .receipt-item.is-selected { background: var(--azure-tint); }
 
@@ -583,6 +582,7 @@
 
 @media (max-width: 640px) {
   .receipt-item { flex-direction: column; align-items: stretch; gap: 6px; }
+  .receipt-top { flex: 0 0 auto; width: 100%; }
   .receipt-bottom { padding-left: 26px; justify-content: space-between; }
 }
 
@@ -751,8 +751,8 @@
   align-items: center;
   justify-content: space-between;
   gap: 10px;
-  padding: 8px 4px;
-  border-bottom: 1px solid var(--line);
+  padding: 6px 4px;
+  border: 0;
   cursor: pointer;
   user-select: none;
   background: transparent;
@@ -765,15 +765,11 @@
 .month-head-left {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
 }
 
 .month-accent {
-  width: 3px;
-  height: 15px;
-  border-radius: 2px;
-  background: var(--azure);
-  flex-shrink: 0;
+  display: none;
 }
 
 .month-title {
@@ -917,16 +913,7 @@
 .batch-chev { flex-shrink: 0; color: var(--muted); transition: transform 0.2s ease; }
 .batch-card[open] .batch-chev { transform: rotate(180deg); }
 
-.batch-body {
-  border: 0;
-  padding: 4px 0 0;
-  display: flex;
-  flex-direction: column;
-  gap: 0;
-  background: transparent;
-}
-
-/* Clean Borderless Hairline-Separated Rows */
+/* Soft Tonal Checkbox & Line-Free List Rows */
 .att-check {
   appearance: none;
   width: 17px;
@@ -934,8 +921,8 @@
   margin: 0;
   flex-shrink: 0;
   border-radius: 5px;
-  border: 1.5px solid var(--line-strong);
-  background: var(--sheet-solid);
+  border: 1px solid rgba(100, 116, 139, 0.24);
+  background: var(--tray-bg);
   cursor: pointer;
   display: grid;
   place-items: center;
@@ -960,19 +947,26 @@
   transform: translateY(-1px) rotate(-45deg);
 }
 
+.batch-body {
+  border: 0;
+  padding: 6px 0 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  background: transparent;
+}
+
 .delivery-row {
   display: flex;
   align-items: center;
   gap: 12px;
-  padding: 13px 10px;
+  padding: 12px 10px;
   border: 0;
-  border-bottom: 1px solid var(--line);
-  border-radius: 8px;
+  border-radius: 10px;
   background: transparent;
   transition: background-color 0.14s ease;
 }
 
-.delivery-row:last-child { border-bottom: 0; }
 .delivery-row:hover { background: var(--tray-bg); }
 .delivery-row.is-selected { background: var(--azure-tint); }
 
@@ -1087,9 +1081,26 @@
 
 .att-btn-email:hover { background: var(--azure-tint-strong); color: var(--azure-text); }
 
+.att-btn.is-sent,
+.batch-select-btn.is-sent,
+.selection-btn-primary.is-sent,
+.receipt-btn.is-sent {
+  background: var(--ok-bg);
+  color: var(--ok-fg);
+}
+
+.att-btn.is-ready-share,
+.batch-select-btn.is-ready-share,
+.selection-btn-primary.is-ready-share,
+.receipt-btn.is-ready-share {
+  background: var(--emerald);
+  color: #ffffff;
+}
+
 @media (max-width: 640px) {
-  .batch-head { padding: 11px 12px; }
-  .delivery-row { flex-wrap: wrap; align-items: flex-start; padding: 12px 6px; gap: 10px; }
+  .batch-head { padding: 11px 12px; flex-wrap: wrap; gap: 8px 10px; }
+  .batch-head-main { flex: 1 1 200px; }
+  .delivery-row { flex-wrap: wrap; align-items: flex-start; padding: 12px 8px; gap: 10px; }
   .delivery-actions { width: 100%; padding-top: 2px; gap: 6px; }
   .att-btn { flex: 1 1 0; height: 35px; font-size: 12.5px; background: var(--tray-bg); }
   .att-btn-dl { background: var(--azure-tint); }
@@ -1097,10 +1108,9 @@
 
 .ref-section {
   border: 0;
-  border-top: 1px solid var(--line);
   border-radius: 0;
   background: transparent;
-  padding: 16px 0 0;
+  padding: 12px 0 0;
   display: flex;
   flex-direction: column;
   gap: 4px;
@@ -1110,34 +1120,29 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  font-size: 12.5px;
+  font-size: 13px;
   font-weight: 650;
-  letter-spacing: 0.02em;
+  letter-spacing: 0.01em;
   color: var(--ink-2);
-  padding: 0 4px 6px;
+  padding: 0 4px 4px;
 }
 
 /* =========================================================
-   FLOATING BATCH SELECTION BAR
+   INLINE UNIFIED BATCH SELECTION BAR (NO FLOATING POPUP)
    ========================================================= */
 .selection-bar {
-  position: fixed;
-  left: 50%;
-  bottom: max(16px, env(safe-area-inset-bottom));
-  transform: translateX(-50%);
-  z-index: 65;
-  width: min(calc(100% - 24px), 680px);
+  position: static;
+  width: 100%;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
-  padding: 10px 16px;
-  border-radius: 14px;
-  background: var(--sheet);
-  backdrop-filter: blur(22px) saturate(160%);
-  -webkit-backdrop-filter: blur(22px) saturate(160%);
+  gap: 10px 14px;
+  padding: 10px 14px;
+  border-radius: 11px;
+  background: var(--azure-tint);
   border: 0;
-  box-shadow: 0 20px 44px -10px rgba(15, 23, 42, 0.24);
+  box-shadow: none;
 }
 
 .selection-info {

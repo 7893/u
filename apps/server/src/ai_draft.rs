@@ -14,12 +14,13 @@ use crate::config::AiConfig;
 
 pub const CLIENT_ATTACH_LIMIT_BYTES: u64 = 25 * 1024 * 1024;
 const DRAFT_CACHE_TTL_SECS: i64 = 900;
-const MAX_TEXT_INSPECT_BYTES: usize = 8192;
-const MAX_TEXT_EXCERPT_CHARS: usize = 2200;
-const MAX_VISUAL_FILE_BYTES: u64 = 4 * 1024 * 1024;
-const MAX_PDF_INLINE_BYTES: u64 = 2 * 1024 * 1024;
-const MAX_TOTAL_VISUAL_BYTES: usize = 6 * 1024 * 1024;
-const MAX_VISUAL_PARTS: usize = 3;
+const MAX_TEXT_INSPECT_BYTES: usize = 4096;
+const MAX_TEXT_EXCERPT_CHARS: usize = 800;
+const MAX_IMAGE_HEADER_BYTES: usize = 65536;
+const MAX_VISUAL_FILE_BYTES: u64 = 600 * 1024;
+const MAX_PDF_INLINE_BYTES: u64 = 512 * 1024;
+const MAX_TOTAL_VISUAL_BYTES: usize = 900 * 1024;
+const MAX_VISUAL_PARTS: usize = 2;
 
 static TMP_SEQ: AtomicU64 = AtomicU64::new(1);
 
@@ -581,7 +582,7 @@ async fn try_pdftotext(path: &Path) -> Option<String> {
     cmd.arg("-f")
         .arg("1")
         .arg("-l")
-        .arg("2")
+        .arg("1")
         .arg("-nopgbrk")
         .arg(path)
         .arg("-")
@@ -624,17 +625,24 @@ async fn inspect_attachments(
 
         if let Some(ref disk_path) = item.disk_path {
             if file_category == "image" {
-                if let Ok(raw) = tokio::fs::read(disk_path).await {
-                    if let Some((w, h)) = detect_image_dimensions(&raw) {
-                        dimensions = Some(format!("{w}x{h}"));
+                if let Ok(mut f) = tokio::fs::File::open(disk_path).await {
+                    use tokio::io::AsyncReadExt;
+                    let mut head = vec![0u8; MAX_IMAGE_HEADER_BYTES];
+                    if let Ok(n) = f.read(&mut head).await {
+                        head.truncate(n);
+                        if let Some((w, h)) = detect_image_dimensions(&head) {
+                            dimensions = Some(format!("{w}x{h}"));
+                        }
                     }
-                    if has_api_key
-                        && provider_supports_images
-                        && visuals.len() < MAX_VISUAL_PARTS
-                        && item.bytes > 0
-                        && item.bytes <= MAX_VISUAL_FILE_BYTES
-                    {
-                        if let Some(mime) = mime_opt {
+                }
+                if has_api_key
+                    && provider_supports_images
+                    && visuals.len() < MAX_VISUAL_PARTS
+                    && item.bytes > 0
+                    && item.bytes <= MAX_VISUAL_FILE_BYTES
+                {
+                    if let Some(mime) = mime_opt {
+                        if let Ok(raw) = tokio::fs::read(disk_path).await {
                             if visual_budget_used + raw.len() <= MAX_TOTAL_VISUAL_BYTES {
                                 visual_budget_used += raw.len();
                                 visuals.push(VisualPart {
@@ -657,33 +665,37 @@ async fn inspect_attachments(
                     }
                 }
             } else if file_category == "pdf" {
-                if let Some(txt) = try_pdftotext(disk_path).await {
-                    content_excerpt = Some(txt);
-                } else if let Ok(mut f) = tokio::fs::File::open(disk_path).await {
-                    use tokio::io::AsyncReadExt;
-                    let mut head = vec![0u8; 32768];
-                    if let Ok(n) = f.read(&mut head).await {
-                        head.truncate(n);
-                        content_excerpt = extract_pdf_title_or_subject(&head);
+                let has_rich_meta = item.batch_title.as_deref().is_some_and(|s| !s.is_empty())
+                    || item.desc.as_deref().is_some_and(|s| !s.is_empty());
+                if !has_rich_meta {
+                    if let Some(txt) = try_pdftotext(disk_path).await {
+                        content_excerpt = Some(txt);
+                    } else if let Ok(mut f) = tokio::fs::File::open(disk_path).await {
+                        use tokio::io::AsyncReadExt;
+                        let mut head = vec![0u8; 16384];
+                        if let Ok(n) = f.read(&mut head).await {
+                            head.truncate(n);
+                            content_excerpt = extract_pdf_title_or_subject(&head);
+                        }
                     }
-                }
-                if !visual_attached
-                    && content_excerpt.is_none()
-                    && has_api_key
-                    && provider_supports_pdf_inline
-                    && visuals.len() < MAX_VISUAL_PARTS
-                    && item.bytes > 0
-                    && item.bytes <= MAX_PDF_INLINE_BYTES
-                {
-                    if let Ok(raw) = tokio::fs::read(disk_path).await {
-                        if visual_budget_used + raw.len() <= MAX_TOTAL_VISUAL_BYTES {
-                            visual_budget_used += raw.len();
-                            visuals.push(VisualPart {
-                                name: item.name.clone(),
-                                mime: "application/pdf".to_string(),
-                                base64: encode_base64(&raw),
-                            });
-                            visual_attached = true;
+                    if !visual_attached
+                        && content_excerpt.is_none()
+                        && has_api_key
+                        && provider_supports_pdf_inline
+                        && visuals.len() < MAX_VISUAL_PARTS
+                        && item.bytes > 0
+                        && item.bytes <= MAX_PDF_INLINE_BYTES
+                    {
+                        if let Ok(raw) = tokio::fs::read(disk_path).await {
+                            if visual_budget_used + raw.len() <= MAX_TOTAL_VISUAL_BYTES {
+                                visual_budget_used += raw.len();
+                                visuals.push(VisualPart {
+                                    name: item.name.clone(),
+                                    mime: "application/pdf".to_string(),
+                                    base64: encode_base64(&raw),
+                                });
+                                visual_attached = true;
+                            }
                         }
                     }
                 }
@@ -927,8 +939,9 @@ Critical Rules:\n\
         "over_attach_limit": over_attach_limit,
         "files": inspected,
     });
-    let user_prompt =
-        format!("Draft the email JSON strictly grounded in these attached files:\n{meta_json}");
+    let user_prompt = format!(
+        "Draft a concise, natural bilingual email JSON giving a clear general overview grounded in these attached files (keep it brief, no exhaustive line-by-line analysis needed):\n{meta_json}"
+    );
     (system_prompt, user_prompt)
 }
 

@@ -754,6 +754,7 @@ mod tests {
         let app = build_router(state);
         let (_, cookie, _) = login_cookie(&app, &default_key).await;
 
+        let app_clone = app.clone();
         let resp = app
             .oneshot(
                 Request::builder()
@@ -776,6 +777,42 @@ mod tests {
         let prompt_seen = mock_transport.last_prompt.lock().unwrap().clone();
         assert!(prompt_seen.contains("32x24"));
         assert!(prompt_seen.contains(note_text));
+
+        // Large image (> 600 KB) reads only header dimensions without base64 visual upload
+        let mut big_png = vec![0x89, b'P', b'N', b'G', 0x0d, 0x0a, 0x1a, 0x0a];
+        big_png.extend_from_slice(&13u32.to_be_bytes());
+        big_png.extend_from_slice(b"IHDR");
+        big_png.extend_from_slice(&1280u32.to_be_bytes());
+        big_png.extend_from_slice(&720u32.to_be_bytes());
+        big_png.extend_from_slice(&[8, 6, 0, 0, 0]);
+        big_png.resize(750 * 1024, 0u8);
+        fs::write(
+            tmp.path()
+                .join("data/inbox/20261201_202500_bbbbbb_poster.png"),
+            &big_png,
+        )
+        .unwrap();
+        let big_resp = app_clone
+            .oneshot(
+                Request::builder()
+                    .method("POST")
+                    .uri("/u/email/draft")
+                    .header("Cookie", &cookie)
+                    .header("Content-Type", "application/json")
+                    .body(Body::from(
+                        r#"{"attachments":[{"kind":"inbox","path":"20261201_202500_bbbbbb_poster.png"}]}"#,
+                    ))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(big_resp.status(), StatusCode::OK);
+        assert_eq!(*mock_transport.last_visuals.lock().unwrap(), 0);
+        assert!(mock_transport
+            .last_prompt
+            .lock()
+            .unwrap()
+            .contains("1280x720"));
 
         // Verify Qwen VL routing uses qwen-vl-max when image_url part is present
         let vp = crate::ai_draft::VisualPart {

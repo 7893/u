@@ -167,7 +167,7 @@ button {
 .viewport-shell:has(#view-ws:not([hidden])) {
   justify-content: flex-start;
   padding-top: max(22px, env(safe-area-inset-top));
-  padding-bottom: max(92px, calc(76px + env(safe-area-inset-bottom)));
+  padding-bottom: max(40px, env(safe-area-inset-bottom));
 }
 
 .pulse-dot {

@@ -8,8 +8,8 @@ import {
 } from "../lib/format.mjs";
 import { appState, selectionKey, spaceQuerySuffix } from "../lib/state.mjs";
 import { emitTrack } from "../lib/telemetry.mjs";
+import { dispatchEmailDirect } from "../services/email_sender.mjs";
 import { detectViewerKind, openPreview } from "../viewers/index.mjs";
-import { openEmailComposer } from "./email_modal.mjs";
 import { isItemSelected, onSelectionChange, setItemsSelected, toggleFileSelection } from "./selection_bar.mjs";
 
 const badgeNodes = new Map();
@@ -202,7 +202,7 @@ function buildDeliveryRow(item, batchId, batchMeta, onRefreshStats) {
   mailTxt.textContent = "邮件";
   mailBtn.append(mailTxt);
   mailBtn.addEventListener("click", () => {
-    openEmailComposer([selItem]);
+    dispatchEmailDirect([selItem], { triggerBtn: mailBtn });
   });
   actions.appendChild(mailBtn);
 
@@ -267,6 +267,16 @@ function buildBatchCard(batch, filteredFiles, q, onRefreshStats) {
   headTools.className = "batch-head-tools";
 
   const selItems = filteredFiles.map((f) => toSelectionItem(f, batch));
+  const batchMailBtn = document.createElement("button");
+  batchMailBtn.type = "button";
+  batchMailBtn.className = "batch-select-btn batch-mail-btn";
+  batchMailBtn.textContent = "发本批邮件";
+  batchMailBtn.addEventListener("click", (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    dispatchEmailDirect(selItems, { triggerBtn: batchMailBtn });
+  });
+
   const selectAllBtn = document.createElement("button");
   selectAllBtn.type = "button";
   selectAllBtn.className = "batch-select-btn";
@@ -283,7 +293,7 @@ function buildBatchCard(batch, filteredFiles, q, onRefreshStats) {
 
   const chev = makeInlineSvg([{ d: "m4 6 4 4 4-4" }], "0 0 16 16", 16, 2);
   chev.classList.add("batch-chev");
-  headTools.append(selectAllBtn, chev);
+  headTools.append(batchMailBtn, selectAllBtn, chev);
 
   summary.append(headMain, headTools);
   details.appendChild(summary);

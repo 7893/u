@@ -209,82 +209,30 @@
           </div>
         </div>
 
+        <!-- Inline Unified Batch Action Bar (No Floating Popup Box) -->
+        <div id="selection-bar" class="selection-bar" role="region" aria-label="已选批量操作" hidden>
+          <div class="selection-info">
+            <span id="selection-count" class="selection-count">已选 0 份文件</span>
+            <span id="selection-bytes" class="selection-bytes">0 B</span>
+          </div>
+          <div class="selection-actions">
+            <button id="selection-clear" class="tool-ghost" type="button">取消选择</button>
+            <button id="selection-download" class="tool-pill" type="button">批量下载</button>
+            <button id="selection-email" class="selection-btn-primary" type="button">
+              <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <rect x="1.8" y="3.2" width="12.4" height="9.6" rx="1.6"/>
+                <path d="m2.5 4.2 5.5 4.1 5.5-4.1"/>
+              </svg>
+              <span>邮件发送</span>
+            </button>
+          </div>
+        </div>
+
         <div id="delivery-root" class="delivery-root" aria-live="polite">
           <p class="delivery-state">解锁后加载共享内容…</p>
         </div>
       </section>
     </main>
-  </div>
-</div>
-
-<!-- Floating Batch Email Selection Bar -->
-<div id="selection-bar" class="selection-bar" role="region" aria-label="已选邮件附件" hidden>
-  <div class="selection-info">
-    <span id="selection-count" class="selection-count">已选 0 份文件</span>
-    <span id="selection-bytes" class="selection-bytes">0 B</span>
-  </div>
-  <div class="selection-actions">
-    <button id="selection-clear" class="tool-ghost" type="button">清空选择</button>
-    <button id="selection-email" class="selection-btn-primary" type="button">
-      <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-        <rect x="1.8" y="3.2" width="12.4" height="9.6" rx="1.6"/>
-        <path d="m2.5 4.2 5.5 4.1 5.5-4.1"/>
-      </svg>
-      <span>邮件发送</span>
-    </button>
-  </div>
-</div>
-
-<!-- AI Bilingual Email Composer Modal -->
-<div id="email-modal" class="pdf-modal" role="dialog" aria-modal="true" aria-labelledby="email-modal-title" hidden>
-  <div class="pdf-dialog email-dialog">
-    <header class="pdf-bar">
-      <div class="pdf-bar-left">
-        <span id="email-modal-title" class="pdf-title">AI 双语邮件整理</span>
-        <span id="email-source-pill" class="batch-pill is-lang">准备中</span>
-      </div>
-      <div class="pdf-bar-tools">
-        <button id="email-regenerate" class="pdf-tool-pill" type="button" title="调用 AI 重新润色标题与双语正文">AI 重新润色</button>
-        <button id="email-close" class="pdf-tool-btn is-close" type="button" title="关闭 (Esc)" aria-label="关闭邮件弹窗">✕</button>
-      </div>
-    </header>
-
-    <div class="email-body">
-      <div id="email-chips" class="email-chips" aria-label="已选附件列表"></div>
-      <div id="email-status-bar" class="email-status-bar">正在准备文件并生成英文优先双语文案…</div>
-
-      <div class="email-field">
-        <label class="email-label" for="email-to">
-          <span>收件人邮箱（选填，也可直接在邮件客户端中挑选）</span>
-        </label>
-        <input id="email-to" class="email-input" type="text" placeholder="例如 qa@partner.com, regulatory@company.com" autocomplete="off">
-      </div>
-
-      <div class="email-field">
-        <label class="email-label" for="email-subject">
-          <span>邮件标题（已清洗文件名）</span>
-        </label>
-        <input id="email-subject" class="email-input" type="text" placeholder="正在润色标题…" autocomplete="off">
-      </div>
-
-      <div class="email-field">
-        <label class="email-label" for="email-content">
-          <span>双语正文（先英文后中文，可随时微调）</span>
-        </label>
-        <textarea id="email-content" class="email-textarea" placeholder="正在生成专业商务双语正文…"></textarea>
-      </div>
-    </div>
-
-    <footer class="email-footer">
-      <div class="email-footer-secondary">
-        <button id="email-copy-btn" class="pdf-tool-pill" type="button">复制文案</button>
-        <button id="email-mailto-btn" class="pdf-tool-pill" type="button" title="在默认邮箱打开文案并按需触发下载">默认邮箱</button>
-        <button id="email-eml-btn" class="pdf-tool-pill" type="button" hidden>下载 .eml 草稿</button>
-      </div>
-      <div class="email-footer-primary">
-        <button id="email-primary-btn" class="selection-btn-primary" type="button">准备中…</button>
-      </div>
-    </footer>
   </div>
 </div>
 

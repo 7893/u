@@ -1,5 +1,8 @@
-import { $, EMAIL_ATTACH_LIMIT_BYTES, fmt } from "../lib/format.mjs";
+import { $, EMAIL_ATTACH_LIMIT_BYTES, fmt, showToast } from "../lib/format.mjs";
 import { appState, getSelectedItems, selectionKey } from "../lib/state.mjs";
+import { emitTrack } from "../lib/telemetry.mjs";
+import { triggerBatchDownloads } from "../services/email_dispatch.mjs";
+import { resetPendingNativeShare } from "../services/email_sender.mjs";
 
 let selectionWired = false;
 const syncListeners = new Set();
@@ -9,6 +12,7 @@ export function onSelectionChange(fn) {
 }
 
 function notifySelectionChanged() {
+  resetPendingNativeShare();
   renderSelectionBar();
   for (const fn of syncListeners) {
     try {
@@ -72,20 +76,31 @@ export function renderSelectionBar() {
   bytesEl.classList.toggle("is-over", over);
 }
 
-export function wireSelectionBar({ onOpenComposer }) {
+export function wireSelectionBar({ onSendEmail, onRefreshStats } = {}) {
   if (selectionWired) return;
   selectionWired = true;
 
   const btnClear = $("selection-clear");
+  const btnDownload = $("selection-download");
   const btnEmail = $("selection-email");
   if (btnClear) {
     btnClear.addEventListener("click", () => clearSelection());
   }
+  if (btnDownload) {
+    btnDownload.addEventListener("click", () => {
+      const items = getSelectedItems();
+      if (!items.length) return;
+      triggerBatchDownloads(items);
+      emitTrack("batch_download", { count: items.length });
+      showToast(`已开始下载 ${items.length} 份所选文件`, "ok");
+      if (typeof onRefreshStats === "function") setTimeout(onRefreshStats, 1500);
+    });
+  }
   if (btnEmail) {
     btnEmail.addEventListener("click", () => {
       const items = getSelectedItems();
-      if (items.length && typeof onOpenComposer === "function") {
-        onOpenComposer(items);
+      if (items.length && typeof onSendEmail === "function") {
+        onSendEmail(items, btnEmail);
       }
     });
   }
