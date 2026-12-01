@@ -918,4 +918,49 @@ mod tests {
                 .unwrap();
         assert_eq!(next_manifest["batches"].as_array().unwrap().len(), 0);
     }
+
+    #[tokio::test]
+    async fn manifest_enriches_undated_legacy_references_with_disk_date() {
+        let (tmp, state, default_key, _bob_key, _admin_key) = setup_fixture();
+        fs::create_dir_all(tmp.path().join("data/deliverables/reference")).unwrap();
+        fs::write(
+            tmp.path().join("data/deliverables/reference/guide.zip"),
+            b"PK\x03\x04dummyzip",
+        )
+        .unwrap();
+        let manifest = serde_json::json!({
+            "version": 1,
+            "updated_at": "2025-10-15",
+            "batches": [],
+            "references": [{
+                "name": "guide.zip",
+                "path": "reference/guide.zip",
+                "bytes": 12
+            }]
+        });
+        fs::write(
+            tmp.path().join("public/manifest.json"),
+            serde_json::to_vec_pretty(&manifest).unwrap(),
+        )
+        .unwrap();
+
+        let app = build_router(state);
+        let (_, cookie, _) = login_cookie(&app, &default_key).await;
+        let resp = app
+            .oneshot(
+                Request::builder()
+                    .uri("/u/manifest.json")
+                    .header("Cookie", &cookie)
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(resp.status(), StatusCode::OK);
+        let body: serde_json::Value =
+            serde_json::from_slice(&resp.into_body().collect().await.unwrap().to_bytes()).unwrap();
+        let date_str = body["references"][0]["date"].as_str().unwrap_or("");
+        assert_eq!(date_str.len(), 10);
+        assert!(date_str.starts_with("20"));
+    }
 }

@@ -74,7 +74,7 @@ async function loadWorkspace() {
     root.replaceChildren();
     const loading = document.createElement("p");
     loading.className = "delivery-state";
-    loading.textContent = "正在加载交付记录…";
+    loading.textContent = "正在加载共享内容…";
     root.appendChild(loading);
   }
   try {
@@ -96,7 +96,7 @@ async function loadWorkspace() {
       root.replaceChildren();
       const errEl = document.createElement("p");
       errEl.className = "delivery-state";
-      errEl.textContent = "交付清单加载失败，请刷新页面重试";
+      errEl.textContent = "文件列表加载失败，请刷新页面重试";
       root.appendChild(errEl);
     }
   }

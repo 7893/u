@@ -134,15 +134,18 @@ export function renderReceipts({ onRefreshStats, onRefreshAll } = {}) {
   const groupsContainer = document.createElement("div");
   groupsContainer.className = "receipt-groups";
 
-  // Sort newest first then organize by Singapore Year-Month, expanding ONLY this current month by default.
+  // Sort newest first then organize by Singapore Year-Month, expanding current month (or newest non-empty month).
   const sorted = [...receipts].sort((a, b) => String(b.ts || "").localeCompare(String(a.ts || "")));
   const months = groupByMonth(sorted, (r) => r.ts);
   const currentMonthKey = getSingaporeYearMonth(new Date().toISOString()).key;
+  const defaultOpenMonthKey = months.some((m) => m.key === currentMonthKey)
+    ? currentMonthKey
+    : months[0]?.key;
 
   for (const month of months) {
     const mSection = document.createElement("details");
     mSection.className = "receipt-month-group";
-    if (month.key === currentMonthKey) mSection.open = true;
+    if (month.key === defaultOpenMonthKey) mSection.open = true;
 
     const mHeader = document.createElement("summary");
     mHeader.className = "receipt-month-label";

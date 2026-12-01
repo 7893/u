@@ -9,7 +9,7 @@ use axum::http::{HeaderMap, HeaderValue, Method, Request, StatusCode};
 use axum::response::{IntoResponse, Json, Response};
 use axum::routing::{delete, get, post, put};
 use axum::Router;
-use chrono::Utc;
+use chrono::{FixedOffset, Utc};
 use futures_util::StreamExt;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
@@ -318,6 +318,78 @@ async fn handle_spaces(State(state): State<Arc<AppState>>, headers: HeaderMap) -
     .into_response()
 }
 
+async fn enrich_manifest_reference_dates(
+    raw: Vec<u8>,
+    deliverables_dir: &std::path::Path,
+) -> Vec<u8> {
+    if !raw.windows(10).any(|w| w == b"references") {
+        return raw;
+    }
+    let Ok(mut doc) = serde_json::from_slice::<serde_json::Value>(&raw) else {
+        return raw;
+    };
+    let Some(refs_len) = doc
+        .get("references")
+        .and_then(|v| v.as_array())
+        .map(|a| a.len())
+    else {
+        return raw;
+    };
+    if refs_len == 0 {
+        return raw;
+    }
+
+    let updated_at = doc
+        .get("updated_at")
+        .and_then(|v| v.as_str())
+        .unwrap_or("")
+        .trim()
+        .to_string();
+    let sgt = FixedOffset::east_opt(8 * 3600).unwrap_or_else(|| FixedOffset::east_opt(0).unwrap());
+    let mut changed = false;
+
+    if let Some(refs) = doc.get_mut("references").and_then(|v| v.as_array_mut()) {
+        for item in refs.iter_mut() {
+            let Some(obj) = item.as_object_mut() else {
+                continue;
+            };
+            let has_date = obj
+                .get("date")
+                .and_then(|v| v.as_str())
+                .is_some_and(|s| !s.trim().is_empty());
+            if has_date {
+                continue;
+            }
+            let rel_opt = obj
+                .get("path")
+                .and_then(|v| v.as_str())
+                .and_then(sanitize_rel_path);
+            let mut inferred: Option<String> = None;
+            if let Some(rel) = rel_opt {
+                if let Ok(meta) = fs::metadata(deliverables_dir.join(rel)).await {
+                    if let Ok(mtime) = meta.modified() {
+                        let dt = chrono::DateTime::<Utc>::from(mtime).with_timezone(&sgt);
+                        inferred = Some(dt.format("%Y-%m-%d").to_string());
+                    }
+                }
+            }
+            if inferred.is_none() && !updated_at.is_empty() {
+                inferred = Some(updated_at.clone());
+            }
+            if let Some(date_str) = inferred {
+                obj.insert("date".to_string(), serde_json::Value::String(date_str));
+                changed = true;
+            }
+        }
+    }
+
+    if changed {
+        serde_json::to_vec(&doc).unwrap_or(raw)
+    } else {
+        raw
+    }
+}
+
 async fn handle_manifest(
     State(state): State<Arc<AppState>>,
     headers: HeaderMap,
@@ -332,7 +404,7 @@ async fn handle_manifest(
         Err(err) => return map_space_err(err),
     };
     let content = match fs::read(&space.manifest_path).await {
-        Ok(bytes) => bytes,
+        Ok(bytes) => enrich_manifest_reference_dates(bytes, &space.deliverables_dir).await,
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
             br#"{"version":1,"updated_at":"","batches":[],"references":[]}"#.to_vec()
         }
@@ -837,6 +909,8 @@ struct ManifestFileRow {
     desc: Option<String>,
     lang: Option<String>,
     pages: Option<u64>,
+    title: Option<String>,
+    date: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -918,7 +992,7 @@ async fn handle_email_draft(
         }
         for r in doc.references {
             if let Some(ref p) = r.path {
-                manifest_meta.insert(p.clone(), (Some("常用参考资料库".to_string()), None, r));
+                manifest_meta.insert(p.clone(), (r.title.clone(), r.date.clone(), r));
             }
         }
     }

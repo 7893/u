@@ -109,7 +109,7 @@
 
     <!-- Unified Single-Column Dossier Sheet -->
     <main class="studio-sheet">
-      <section class="upload-zone" aria-label="文件投递与已收文件">
+      <section class="upload-zone" aria-label="文件上传与已收文件">
         <input id="file-picker" type="file" multiple hidden>
 
         <!-- State A: Compact Single-Row Drop Stage (Desktop) / Stacked (Mobile) -->
@@ -140,7 +140,7 @@
             <div class="empty-copy">
               <h2 class="empty-title">
                 <span class="desktop-only">拖拽文件至此上传，或点击添加</span>
-                <span class="mobile-only">轻触添加需要投递的文件</span>
+                <span class="mobile-only">轻触选择需要上传的文件</span>
               </h2>
               <p class="empty-sub">支持多选任意格式 · 单文件上限 1 GB</p>
             </div>
@@ -187,9 +187,9 @@
         <div id="receipt-root" class="receipt-root" hidden></div>
       </section>
 
-      <section class="library-section" aria-label="交付档案库">
+      <section class="library-section" aria-label="共享文件库">
         <div class="library-head">
-          <h2 class="pane-title">交付档案库</h2>
+          <h2 class="pane-title">共享文件库</h2>
           <span id="library-sub" class="pane-sub">按日期月份降序归档</span>
         </div>
 
@@ -198,14 +198,13 @@
             <button type="button" class="tray-tab is-active" data-tab="all" aria-pressed="true">全部</button>
             <button type="button" class="tray-tab" data-tab="latest" aria-pressed="false">最新共享</button>
             <button type="button" class="tray-tab" data-tab="archive" aria-pressed="false">往期内容</button>
-            <button type="button" class="tray-tab" data-tab="reference" aria-pressed="false">常用资料</button>
           </div>
           <div class="tray-search-wrap">
             <svg class="tray-search-ico" viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <circle cx="7.2" cy="7.2" r="4.6"/>
               <path d="m10.7 10.7 3 3"/>
             </svg>
-            <input id="delivery-search" class="tray-search" type="search" placeholder="搜索文件名、批号、月份或备注…" aria-label="筛选共享文件" autocomplete="off">
+            <input id="delivery-search" class="tray-search" type="search" placeholder="搜索文件名、分组、日期或说明…" aria-label="筛选共享文件" autocomplete="off">
           </div>
         </div>
 

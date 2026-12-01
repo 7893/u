@@ -186,7 +186,7 @@ export function renderSelectionBar() {
       btnEmail: $("selection-email"),
     },
     deliveryStore.getItems(),
-    { idleCountText: "未选档案", idleBytesText: "勾选下方文件可批量处理" }
+    { idleCountText: "未选文件", idleBytesText: "勾选下方文件可批量处理" }
   );
 }
 
@@ -209,7 +209,7 @@ export function wireSelectionBar({ onOpenComposer, onRefreshStats, onRefreshAll 
       onOpenComposer,
       onRefreshStats,
       onRefreshAll,
-      idleCountText: "未选档案",
+      idleCountText: "未选文件",
       idleBytesText: "勾选下方文件可批量处理",
     }
   );

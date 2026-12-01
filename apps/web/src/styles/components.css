@@ -1166,27 +1166,6 @@
   .att-btn-dl { background: var(--azure-tint); }
 }
 
-.ref-section {
-  border: 0;
-  border-radius: 0;
-  background: transparent;
-  padding: 12px 0 0;
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-
-.tray-divider {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  font-size: 13px;
-  font-weight: 650;
-  letter-spacing: 0.01em;
-  color: var(--ink-2);
-  padding: 0 4px 4px;
-}
-
 /* =========================================================
    FIXED-HEIGHT UNIFIED BATCH TOOLBAR (ZERO LAYOUT SHIFT)
    ========================================================= */
