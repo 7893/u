@@ -1143,4 +1143,71 @@ mod tests {
         let zh_idx = draft.body.find("您好").unwrap();
         assert!(en_idx < sep_idx && sep_idx < zh_idx);
     }
+
+    #[tokio::test]
+    async fn email_draft_strips_internal_workflow_notes_from_prompt_and_fallback() {
+        let items = vec![crate::ai_draft::ResolvedAttachmentMeta {
+            kind: "delivery".to_string(),
+            path: "batches/b1/25559Z_AMBROX_CINA.pdf".to_string(),
+            name: "25559Z_AMBROX_CINA.pdf".to_string(),
+            bytes: 275998,
+            batch_title: Some("Ambroxol HCl 批放行与 COA（25559Z）".to_string()),
+            batch_date: None,
+            desc: Some(
+                "Ambroxol 10 mg/spray · 批号 25559Z · Cert. RL252545（已移去首页目标国家及 COA 23/29/30 项，序号顺延 18–27）"
+                    .to_string(),
+            ),
+            lang: Some("意 / 英".to_string()),
+            pages: Some(3),
+            disk_path: None,
+        }];
+
+        assert_eq!(
+            crate::ai_draft::sanitize_public_desc(
+                "Ambroxol 10 mg/spray · 批号 25559Z · Cert. RL252545（已移去首页目标国家及 COA 23/29/30 项，序号顺延 18–27）"
+            ),
+            "Ambroxol 10 mg/spray · 批号 25559Z · Cert. RL252545"
+        );
+        assert_eq!(
+            crate::ai_draft::sanitize_public_desc(
+                "Human Bioequivalence Study Protocol (JY-BE-YSAXS-2023-01)"
+            ),
+            "Human Bioequivalence Study Protocol (JY-BE-YSAXS-2023-01)"
+        );
+
+        let fb = crate::ai_draft::build_fallback_draft(&items, 275998, false);
+        assert!(fb.body.contains("Cert. RL252545"));
+        assert!(fb.body.contains("3 pp."));
+        assert!(!fb.body.contains("已移去"));
+        assert!(!fb.body.contains("顺延"));
+
+        let mock = MockDraftTransport {
+            reply: Ok(
+                r#"{"subject":"Ambroxol HCl 25559Z","body":"Please find attached.\n\n---\n\n请查收。"}"#
+                    .to_string(),
+            ),
+            calls: std::sync::atomic::AtomicUsize::new(0),
+            last_prompt: Mutex::new(String::new()),
+            last_visuals: Mutex::new(0),
+        };
+        let ai = AiConfig {
+            provider: "qwen".to_string(),
+            api_key: Some("test-key".to_string()),
+            model: "qwen3.8-flash".to_string(),
+            vision_model: "qwen3-vl-plus".to_string(),
+            endpoint: "https://dashscope.aliyuncs.com/compatible-mode/v1/chat/completions"
+                .to_string(),
+            timeout_secs: 10,
+            ..Default::default()
+        };
+        let cache = DraftCache::default();
+        let _ = crate::ai_draft::generate_email_draft(
+            &ai, &cache, &mock, "default", &items, 275998, 5000,
+        )
+        .await;
+        let prompt_seen = mock.last_prompt.lock().unwrap().clone();
+        assert!(prompt_seen.contains("Cert. RL252545"));
+        assert!(!prompt_seen.contains("已移去"));
+        assert!(!prompt_seen.contains("顺延"));
+    }
 }

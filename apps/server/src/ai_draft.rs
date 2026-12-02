@@ -590,6 +590,77 @@ pub fn detect_image_dimensions(bytes: &[u8]) -> Option<(u32, u32)> {
     None
 }
 
+fn contains_internal_workflow_marker(text: &str) -> bool {
+    let low = text.to_ascii_lowercase();
+    [
+        "已移去",
+        "已移除",
+        "移去",
+        "移除",
+        "已删除",
+        "已删",
+        "删去",
+        "删除",
+        "脱敏",
+        "遮盖",
+        "顺延",
+        "重排",
+        "签字",
+        "签署",
+        "审批",
+        "内部备注",
+        "内部处理",
+        "removed",
+        "redacted",
+        "deleted",
+        "trimmed",
+        "re-sequenced",
+        "resequenced",
+        "renumbered",
+        "signed by",
+        "approved by",
+        "internal note",
+    ]
+    .iter()
+    .any(|marker| low.contains(marker))
+}
+
+/// Strip parenthetical internal editing/redaction/approval notes from metadata descriptions
+/// so recipient-facing emails only describe the delivered file itself.
+pub fn sanitize_public_desc(raw: &str) -> String {
+    let mut out = String::with_capacity(raw.len());
+    let chars: Vec<char> = raw.chars().collect();
+    let mut i = 0usize;
+    while i < chars.len() {
+        let ch = chars[i];
+        if ch == '(' || ch == '（' {
+            let close = if ch == '(' { ')' } else { '）' };
+            if let Some(rel_end) = chars[i + 1..].iter().position(|&c| c == close) {
+                let end = i + 1 + rel_end;
+                let inner: String = chars[i + 1..end].iter().collect();
+                if contains_internal_workflow_marker(&inner) {
+                    i = end + 1;
+                    continue;
+                }
+            }
+        }
+        out.push(ch);
+        i += 1;
+    }
+    let trimmed = out
+        .trim()
+        .trim_end_matches(['·', '-', '/', '；', ';', ','])
+        .trim();
+    if !trimmed.is_empty()
+        && !raw.contains('(')
+        && !raw.contains('（')
+        && contains_internal_workflow_marker(trimmed)
+    {
+        return String::new();
+    }
+    trimmed.to_string()
+}
+
 fn sanitize_excerpt(raw: &str) -> Option<String> {
     let cleaned: String = raw
         .chars()
@@ -766,6 +837,17 @@ async fn inspect_attachments(
             }
         }
 
+        let clean_batch_title = item
+            .batch_title
+            .as_deref()
+            .map(sanitize_public_desc)
+            .filter(|s| !s.is_empty());
+        let clean_desc = item
+            .desc
+            .as_deref()
+            .map(sanitize_public_desc)
+            .filter(|s| !s.is_empty());
+
         inspected.push(InspectedFileContext {
             source_kind: item.kind.clone(),
             path: item.path.clone(),
@@ -774,9 +856,9 @@ async fn inspect_attachments(
             bytes: item.bytes,
             size_human: format_bytes_human(item.bytes),
             dimensions,
-            batch_title: item.batch_title.clone(),
+            batch_title: clean_batch_title,
             batch_date: item.batch_date.clone(),
-            desc: item.desc.clone(),
+            desc: clean_desc,
             lang: item.lang.clone(),
             pages: item.pages,
             content_excerpt,
@@ -817,21 +899,22 @@ pub fn build_fallback_draft(
         && items
             .iter()
             .all(|i| classify_file_category(&i.name).0 == "image");
-    let batch_titles: Vec<String> =
-        items
-            .iter()
-            .filter_map(|i| i.batch_title.clone())
-            .fold(Vec::new(), |mut acc, t| {
-                if !acc.contains(&t) {
-                    acc.push(t);
-                }
-                acc
-            });
+    let batch_titles: Vec<String> = items
+        .iter()
+        .filter_map(|i| i.batch_title.as_deref())
+        .map(sanitize_public_desc)
+        .filter(|s| !s.is_empty())
+        .fold(Vec::new(), |mut acc, t| {
+            if !acc.contains(&t) {
+                acc.push(t);
+            }
+            acc
+        });
 
     let subject = if items.len() == 1 {
         let item = &items[0];
         let clean = humanize_filename(&item.name);
-        if let Some(bt) = &item.batch_title {
+        if let Some(bt) = batch_titles.first() {
             format!("{clean} ({bt})")
         } else if all_images {
             format!("{clean} | 图片分享")
@@ -862,10 +945,13 @@ pub fn build_fallback_draft(
             .filter(|&p| p > 0)
             .map(|p| format!("，{p} 页"))
             .unwrap_or_default();
-        let desc_suffix = item
+        let clean_desc = item
             .desc
             .as_deref()
-            .filter(|s| !s.is_empty())
+            .map(sanitize_public_desc)
+            .filter(|s| !s.is_empty());
+        let desc_suffix = clean_desc
+            .as_deref()
             .map(|d| format!(" — {d}"))
             .unwrap_or_default();
         en_lines.push(format!(
@@ -988,19 +1074,20 @@ fn build_email_prompts(
     total_bytes: u64,
     over_attach_limit: bool,
 ) -> (&'static str, String) {
-    let system_prompt = "You are a sharp, thoughtful email assistant drafting concise, ready-to-send emails strictly tailored to the actual attached files.\n\
+    let system_prompt = "You are a sharp, thoughtful email assistant drafting concise, ready-to-send emails strictly tailored to the final delivered files.\n\
 Always respond ONLY with valid JSON: {\"subject\": \"...\", \"body\": \"...\"}.\n\
 Critical Rules:\n\
-1. ADAPT STRICTLY TO THE FILE'S REAL TOPIC & CONTENT: Inspect file_category, name, visual image content (if attached), content_excerpt, batch_title, and desc carefully.\n\
-   - If the attachment is an image, photo, artwork, design, or screenshot (file_category = \"image\"), describe what is genuinely shown (if visual_attached is true) or its filename/dimensions concisely without inventing business or unrelated context.\n\
-   - For documents, notes, spreadsheets, code, or archives, summarize ONLY what is genuinely present in content_excerpt or metadata.\n\
-2. STRICT LANGUAGE & SECTION ORDER:\n\
+1. DESCRIBE ONLY THE DELIVERED FILE ITSELF: Summarize objectively what each attached file is (document/file type, topic, identifiers, file size, and page count/dimensions when present) based strictly on the provided metadata, content_excerpt, or attached visual content.\n\
+   - If the attachment is an image, photo, artwork, design, or screenshot (file_category = \"image\"), describe what is genuinely shown (if visual_attached is true) or its filename/dimensions/size concisely without inventing business or unrelated context.\n\
+   - For documents, notes, spreadsheets, code, or archives, summarize ONLY what the file itself is about.\n\
+2. NEVER MENTION INTERNAL PREPARATION, EDITING, OR APPROVAL PROCESSES:\n\
+   - Strictly omit any notes about how the file was edited, redacted, cropped, or prepared (e.g., removed pages, deleted items/countries, re-numbered sections, internal sign-offs/signatures/approvals, or internal workflow history). The sender will add process or sign-off notes manually if needed.\n\
+3. STRICT LANGUAGE & SECTION ORDER:\n\
    - Default (English, Chinese, mixed EN/ZH, or language-neutral attachments): write STRICTLY bilingual — natural English section FIRST, then a blank line and \"---\", then the corresponding natural Simplified Chinese section LAST.\n\
    - Third language present in attachment (e.g., Italian, Japanese, Korean, French, German, Spanish, etc., in filename, content_excerpt, metadata, or visible image text): write STRICTLY trilingual in exact order — English FIRST, then \"---\", then that attachment's third language SECOND, then \"---\", then Simplified Chinese LAST.\n\
    - Never repeat English twice and never omit English or Simplified Chinese.\n\
-3. Subject: Transform raw filenames (removing upload timestamps/hex prefixes/underscores) into a clear, natural title reflecting what is being shared (optionally with a concise English | 中文 suffix).\n\
-4. Body: Keep each language section concise, well-formatted, and clearly list the attached filenames. Never fabricate details not present in the attachments.\n\
-5. If over_attach_limit is true, state clearly in every included language section that the total size exceeds email attachment limits and ask the recipient to download from the shared space.";
+4. Subject: Transform raw filenames (removing upload timestamps/hex prefixes/underscores) into a clear, natural title reflecting what is being shared (optionally with a concise English | 中文 suffix).\n\
+5. Body: Keep each language section concise, clearly list the attached filenames with helpful objective file attributes (such as size_human and pages/dimensions when available), and never fabricate details. If over_attach_limit is true, state clearly in every included language section that the total size exceeds email attachment limits and ask the recipient to download from the shared space.";
 
     let meta_json = serde_json::json!({
         "total_bytes": total_bytes,
