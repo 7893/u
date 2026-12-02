@@ -1121,4 +1121,26 @@ mod tests {
         assert_eq!(out_bk.source, "gemini");
         assert_eq!(out_bk.model.as_deref(), Some("gemini-flash-latest"));
     }
+
+    #[test]
+    fn fallback_draft_always_uses_english_then_chinese_even_for_chinese_files() {
+        let items = vec![crate::ai_draft::ResolvedAttachmentMeta {
+            kind: "inbox".to_string(),
+            path: "20261202_090000_aaaaaa_年度报告.pdf".to_string(),
+            name: "年度报告.pdf".to_string(),
+            bytes: 2048,
+            batch_title: Some("十二月资料".to_string()),
+            batch_date: None,
+            desc: Some("中文说明".to_string()),
+            lang: None,
+            pages: Some(3),
+            disk_path: None,
+        }];
+        let draft = crate::ai_draft::build_fallback_draft(&items, 2048, false);
+        assert_eq!(draft.source, "fallback");
+        let en_idx = draft.body.find("Hi,").unwrap();
+        let sep_idx = draft.body.find("\n\n---\n\n").unwrap();
+        let zh_idx = draft.body.find("您好").unwrap();
+        assert!(en_idx < sep_idx && sep_idx < zh_idx);
+    }
 }

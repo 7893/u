@@ -919,27 +919,7 @@ pub fn build_fallback_draft(
         )
     };
 
-    let has_cjk = items.iter().any(|i| {
-        i.name
-            .chars()
-            .any(|c| ('\u{4e00}'..='\u{9fff}').contains(&c))
-            || i.batch_title
-                .as_deref()
-                .unwrap_or("")
-                .chars()
-                .any(|c| ('\u{4e00}'..='\u{9fff}').contains(&c))
-            || i.desc
-                .as_deref()
-                .unwrap_or("")
-                .chars()
-                .any(|c| ('\u{4e00}'..='\u{9fff}').contains(&c))
-    });
-
-    let body = if has_cjk {
-        zh_intro
-    } else {
-        format!("{en_intro}\n\n---\n\n{zh_intro}")
-    };
+    let body = format!("{en_intro}\n\n---\n\n{zh_intro}");
 
     DraftOutput {
         subject,
@@ -1014,10 +994,13 @@ Critical Rules:\n\
 1. ADAPT STRICTLY TO THE FILE'S REAL TOPIC & CONTENT: Inspect file_category, name, visual image content (if attached), content_excerpt, batch_title, and desc carefully.\n\
    - If the attachment is an image, photo, artwork, design, or screenshot (file_category = \"image\"), describe what is genuinely shown (if visual_attached is true) or its filename/dimensions concisely without inventing business or unrelated context.\n\
    - For documents, notes, spreadsheets, code, or archives, summarize ONLY what is genuinely present in content_excerpt or metadata.\n\
-2. MATCH NATURAL LANGUAGE: Choose the language that fits the attached filenames/content naturally — write clean Simplified Chinese when Chinese content/filenames dominate, natural English when English-only, or concise bilingual English + \"---\" + Chinese only when international/cross-language context clearly calls for both.\n\
-3. Subject: Transform raw filenames (removing upload timestamps/hex prefixes/underscores) into a clear, natural title reflecting what is being shared.\n\
-4. Body: Keep it concise, well-formatted, and clearly list the attached filenames. Never fabricate details not present in the attachments.\n\
-5. If over_attach_limit is true, state clearly that the total size exceeds email attachment limits and ask the recipient to download from the shared space.";
+2. STRICT LANGUAGE & SECTION ORDER:\n\
+   - Default (English, Chinese, mixed EN/ZH, or language-neutral attachments): write STRICTLY bilingual — natural English section FIRST, then a blank line and \"---\", then the corresponding natural Simplified Chinese section LAST.\n\
+   - Third language present in attachment (e.g., Italian, Japanese, Korean, French, German, Spanish, etc., in filename, content_excerpt, metadata, or visible image text): write STRICTLY trilingual in exact order — English FIRST, then \"---\", then that attachment's third language SECOND, then \"---\", then Simplified Chinese LAST.\n\
+   - Never repeat English twice and never omit English or Simplified Chinese.\n\
+3. Subject: Transform raw filenames (removing upload timestamps/hex prefixes/underscores) into a clear, natural title reflecting what is being shared (optionally with a concise English | 中文 suffix).\n\
+4. Body: Keep each language section concise, well-formatted, and clearly list the attached filenames. Never fabricate details not present in the attachments.\n\
+5. If over_attach_limit is true, state clearly in every included language section that the total size exceeds email attachment limits and ask the recipient to download from the shared space.";
 
     let meta_json = serde_json::json!({
         "total_bytes": total_bytes,
@@ -1026,7 +1009,7 @@ Critical Rules:\n\
         "files": inspected,
     });
     let user_prompt = format!(
-        "Draft a concise, natural email JSON giving a clear general overview grounded in these attached files:\n{meta_json}"
+        "Draft a concise, natural email JSON (default bilingual English then Simplified Chinese; or English -> other detected attachment language -> Simplified Chinese) grounded in these attached files:\n{meta_json}"
     );
     (system_prompt, user_prompt)
 }
