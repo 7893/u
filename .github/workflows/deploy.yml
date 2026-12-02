@@ -1,0 +1,152 @@
+name: Deploy
+
+on:
+  workflow_run:
+    workflows: ["CI"]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      deploy_mode:
+        description: Deploy scope
+        required: true
+        default: standard
+        type: choice
+        options:
+          - standard
+          - all
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-main
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.conclusion == 'success' &&
+       github.event.workflow_run.event == 'push' &&
+       github.event.workflow_run.head_branch == 'main')
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+          persist-credentials: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+
+      - name: Install Node dependencies
+        run: npm ci
+
+      - name: Set up Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-unknown-freebsd
+
+      - name: Cache Rust build artifacts
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: apps/server
+
+      - name: Install cross-compilation tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends clang lld xz-utils
+
+      - name: Cache FreeBSD 15.1 sysroot
+        id: freebsd-sysroot
+        uses: actions/cache@v4
+        with:
+          path: ~/.sysroots/freebsd15-amd64
+          key: freebsd-15.1-amd64-sysroot-v1
+
+      - name: Prepare FreeBSD 15.1 sysroot
+        if: steps.freebsd-sysroot.outputs.cache-hit != 'true'
+        run: |
+          set -euo pipefail
+          mkdir -p "$HOME/.sysroots/freebsd15-amd64"
+          curl -fsSL https://download.freebsd.org/releases/amd64/15.1-RELEASE/base.txz \
+            | tar --no-same-owner -xJf - -C "$HOME/.sysroots/freebsd15-amd64" ./lib ./usr/lib ./usr/include
+
+      - name: Deploy to sga
+        env:
+          DEPLOY_KEY: ${{ secrets.DEPLOY_KEY }}
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+          DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
+          DEPLOY_KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
+          U_GATE_PREFIX: ${{ secrets.U_GATE_PREFIX }}
+          DEPLOY_MODE: ${{ inputs.deploy_mode || 'standard' }}
+        run: |
+          set -euo pipefail
+          for req in DEPLOY_KEY DEPLOY_HOST DEPLOY_USER DEPLOY_KNOWN_HOSTS U_GATE_PREFIX; do
+            if [[ -z "${!req:-}" ]]; then
+              echo "::error::Missing required repository secret: $req"
+              exit 1
+            fi
+          done
+
+          umask 077
+          mkdir -p "$HOME/.ssh"
+          SSH_KEY="$HOME/.ssh/id_deploy_u"
+          SSH_KNOWN_HOSTS_FILE="$HOME/.ssh/known_hosts"
+          SSH_CONFIG="$HOME/.ssh/config"
+          cleanup() {
+            rm -f "$SSH_KEY" "$SSH_CONFIG" deploy.env
+          }
+          trap cleanup EXIT
+
+          printf '%s\n' "$DEPLOY_KEY" > "$SSH_KEY"
+          chmod 600 "$SSH_KEY"
+          printf '%s\n' "$DEPLOY_KNOWN_HOSTS" > "$SSH_KNOWN_HOSTS_FILE"
+          chmod 600 "$SSH_KNOWN_HOSTS_FILE"
+
+          cat > "$SSH_CONFIG" <<EOF
+          Host sga
+            HostName ${DEPLOY_HOST}
+            User ${DEPLOY_USER}
+            IdentityFile ${SSH_KEY}
+            IdentitiesOnly yes
+            StrictHostKeyChecking yes
+            UserKnownHostsFile ${SSH_KNOWN_HOSTS_FILE}
+            BatchMode yes
+            ConnectTimeout 15
+          EOF
+          chmod 600 "$SSH_CONFIG"
+
+          cat > deploy.env <<EOF
+          DEPLOY_SSH_HOST=sga
+          REMOTE_BASE=/var/www/u
+          PUBLIC_ORIGIN=https://${DEPLOY_HOST}
+          U_GATE_PREFIX=${U_GATE_PREFIX}
+          U_CUSTOM_FONTS=1
+          INSTALL_USER=www
+          INSTALL_GROUP=uapp
+          STATS_USER=uapp
+          STATS_GROUP=uapp
+          NGINX_CONF_DIR=/usr/local/etc/nginx
+          NGINX_GROUP=wheel
+          NGINX_LAYOUT=sites-rs
+          U_BACKEND_ADDR=127.0.0.1:19206
+          ENABLE_H3=1
+          U_PYTHON=/usr/local/bin/python3.15
+          REQUIRE_LEGACY_MAP=1
+          EOF
+
+          export CARGO_TARGET_X86_64_UNKNOWN_FREEBSD_LINKER=clang
+          export CARGO_TARGET_X86_64_UNKNOWN_FREEBSD_RUSTFLAGS="-C link-arg=--target=x86_64-unknown-freebsd -C link-arg=--sysroot=${HOME}/.sysroots/freebsd15-amd64 -C link-arg=-fuse-ld=lld"
+
+          if [[ "$DEPLOY_MODE" == "all" ]]; then
+            ./deploy/deploy.sh --all
+          else
+            ./deploy/deploy.sh --telemetry --nginx --backend
+          fi
