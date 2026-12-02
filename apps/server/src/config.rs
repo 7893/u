@@ -5,6 +5,59 @@ use std::path::{Path, PathBuf};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
+const DEFAULT_QWEN_FREE_MODELS: &[&str] = &[
+    "qwen3.8-flash",
+    "qwen3.7-flash",
+    "qwen3.6-flash",
+    "qwen3.5-flash",
+    "qwen-flash",
+    "qwen3.7-plus",
+    "qwen3.6-plus",
+    "qwen3.5-plus",
+    "qwen-plus",
+    "qwen3.8-27b",
+    "qwen3.6-35b-a3b",
+    "qwen3.5-122b-a10b",
+    "qwen3.5-397b-a17b",
+];
+
+const DEFAULT_QWEN_PAID_MODELS: &[&str] = &["qwen3.8-max", "qwen4-max", "qwen-max", "qwen-plus"];
+
+const DEFAULT_QWEN_FREE_VISION_MODELS: &[&str] = &[
+    "qwen3-vl-plus",
+    "qwen3.8-flash",
+    "qwen3.7-flash",
+    "qwen3.6-flash",
+    "qwen3.5-flash",
+    "qwen3.7-plus",
+    "qwen3.6-plus",
+    "qwen3.5-plus",
+    "qwen3.8-omni-flash",
+];
+
+const DEFAULT_QWEN_PAID_VISION_MODELS: &[&str] = &["qwen3.8-max", "qwen3.7-plus", "qwen3-vl-plus"];
+
+fn dedup_preserve_order(items: impl IntoIterator<Item = String>) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    for item in items {
+        let trimmed = item.trim();
+        if !trimmed.is_empty() && !out.iter().any(|existing| existing == trimmed) {
+            out.push(trimmed.to_string());
+        }
+    }
+    out
+}
+
+fn parse_csv_list(raw: Option<String>) -> Option<Vec<String>> {
+    let val = raw?;
+    let parsed = dedup_preserve_order(val.split(',').map(str::to_string));
+    if parsed.is_empty() {
+        None
+    } else {
+        Some(parsed)
+    }
+}
+
 #[derive(Clone, Debug)]
 pub struct SpaceConfig {
     pub id: String,
@@ -25,6 +78,15 @@ pub struct AdminConfig {
     pub pass_sha256: Option<String>,
 }
 
+#[derive(Clone, Debug)]
+pub struct AiFallbackTarget {
+    pub provider: String,
+    pub api_key: String,
+    pub model: String,
+    pub vision_model: String,
+    pub endpoint: String,
+}
+
 #[derive(Clone, Debug, Default)]
 pub struct AiConfig {
     pub provider: String,
@@ -33,6 +95,11 @@ pub struct AiConfig {
     pub vision_model: String,
     pub endpoint: String,
     pub timeout_secs: u64,
+    pub free_models: Vec<String>,
+    pub paid_models: Vec<String>,
+    pub free_vision_models: Vec<String>,
+    pub paid_vision_models: Vec<String>,
+    pub fallback_targets: Vec<AiFallbackTarget>,
 }
 
 #[derive(Clone, Debug)]
@@ -422,21 +489,67 @@ impl Config {
             _ => "qwen".to_string(),
         };
         let ai_api_key = explicit_key.or(match ai_provider.as_str() {
-            "qwen" => qwen_key,
-            "gemini" => gemini_key,
-            _ => deepseek_key,
+            "qwen" => qwen_key.clone(),
+            "gemini" => gemini_key.clone(),
+            _ => deepseek_key.clone(),
         });
-        let ai_model = get_val("U_AI_MODEL").unwrap_or_else(|| match ai_provider.as_str() {
-            "qwen" => "qwen-plus".to_string(),
+        let explicit_model = get_val("U_AI_MODEL");
+        let explicit_vision_model = get_val("U_AI_VISION_MODEL");
+        let (free_models, paid_models, free_vision_models, paid_vision_models) =
+            if ai_provider == "qwen" {
+                let fm = parse_csv_list(get_val("U_AI_FREE_MODELS")).unwrap_or_else(|| {
+                    DEFAULT_QWEN_FREE_MODELS
+                        .iter()
+                        .map(|s| (*s).to_string())
+                        .collect()
+                });
+                let pm = parse_csv_list(get_val("U_AI_PAID_MODELS")).unwrap_or_else(|| {
+                    let mut out = Vec::new();
+                    if let Some(ref m) = explicit_model {
+                        out.push(m.clone());
+                    }
+                    out.extend(DEFAULT_QWEN_PAID_MODELS.iter().map(|s| (*s).to_string()));
+                    dedup_preserve_order(out)
+                });
+                let fvm = parse_csv_list(get_val("U_AI_FREE_VISION_MODELS")).unwrap_or_else(|| {
+                    DEFAULT_QWEN_FREE_VISION_MODELS
+                        .iter()
+                        .map(|s| (*s).to_string())
+                        .collect()
+                });
+                let pvm = parse_csv_list(get_val("U_AI_PAID_VISION_MODELS")).unwrap_or_else(|| {
+                    let mut out = Vec::new();
+                    if let Some(ref vm) = explicit_vision_model {
+                        out.push(vm.clone());
+                    }
+                    out.extend(
+                        DEFAULT_QWEN_PAID_VISION_MODELS
+                            .iter()
+                            .map(|s| (*s).to_string()),
+                    );
+                    dedup_preserve_order(out)
+                });
+                (fm, pm, fvm, pvm)
+            } else {
+                (Vec::new(), Vec::new(), Vec::new(), Vec::new())
+            };
+
+        let ai_model = explicit_model.unwrap_or_else(|| match ai_provider.as_str() {
+            "qwen" => free_models
+                .first()
+                .cloned()
+                .unwrap_or_else(|| "qwen3.8-flash".to_string()),
             "gemini" => "gemini-flash-latest".to_string(),
             _ => "deepseek-chat".to_string(),
         });
-        let ai_vision_model =
-            get_val("U_AI_VISION_MODEL").unwrap_or_else(|| match ai_provider.as_str() {
-                "qwen" => "qwen-vl-max".to_string(),
-                "gemini" => ai_model.clone(),
-                _ => ai_model.clone(),
-            });
+        let ai_vision_model = explicit_vision_model.unwrap_or_else(|| match ai_provider.as_str() {
+            "qwen" => free_vision_models
+                .first()
+                .cloned()
+                .unwrap_or_else(|| "qwen3-vl-plus".to_string()),
+            "gemini" => ai_model.clone(),
+            _ => ai_model.clone(),
+        });
         let ai_endpoint = get_val("U_AI_ENDPOINT").unwrap_or_else(|| match ai_provider.as_str() {
             "qwen" => {
                 "https://dashscope.aliyuncs.com/compatible-mode/v1/chat/completions".to_string()
@@ -450,6 +563,43 @@ impl Config {
             .and_then(|v| v.parse::<u64>().ok())
             .filter(|&v| (2..=45).contains(&v))
             .unwrap_or(18);
+
+        let mut fallback_targets = Vec::new();
+        if ai_provider != "qwen" {
+            if let Some(ref k) = qwen_key {
+                fallback_targets.push(AiFallbackTarget {
+                    provider: "qwen".to_string(),
+                    api_key: k.clone(),
+                    model: "qwen3.8-flash".to_string(),
+                    vision_model: "qwen3-vl-plus".to_string(),
+                    endpoint: "https://dashscope.aliyuncs.com/compatible-mode/v1/chat/completions"
+                        .to_string(),
+                });
+            }
+        }
+        if ai_provider != "gemini" {
+            if let Some(ref k) = gemini_key {
+                fallback_targets.push(AiFallbackTarget {
+                    provider: "gemini".to_string(),
+                    api_key: k.clone(),
+                    model: "gemini-flash-latest".to_string(),
+                    vision_model: "gemini-flash-latest".to_string(),
+                    endpoint: "https://generativelanguage.googleapis.com/v1beta/models/gemini-flash-latest:generateContent".to_string(),
+                });
+            }
+        }
+        if ai_provider != "deepseek" {
+            if let Some(ref k) = deepseek_key {
+                fallback_targets.push(AiFallbackTarget {
+                    provider: "deepseek".to_string(),
+                    api_key: k.clone(),
+                    model: "deepseek-chat".to_string(),
+                    vision_model: "deepseek-chat".to_string(),
+                    endpoint: "https://api.deepseek.com/chat/completions".to_string(),
+                });
+            }
+        }
+
         let ai = AiConfig {
             provider: ai_provider,
             api_key: ai_api_key,
@@ -457,6 +607,11 @@ impl Config {
             vision_model: ai_vision_model,
             endpoint: ai_endpoint,
             timeout_secs: ai_timeout_secs,
+            free_models,
+            paid_models,
+            free_vision_models,
+            paid_vision_models,
+            fallback_targets,
         };
 
         Ok(Self {

@@ -76,6 +76,8 @@ pub struct DraftOutput {
     pub subject: String,
     pub body: String,
     pub source: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub model: Option<String>,
     pub total_bytes: u64,
     pub over_attach_limit: bool,
     pub attach_limit_bytes: u64,
@@ -87,9 +89,13 @@ struct CachedDraft {
     output: DraftOutput,
 }
 
+const QUOTA_COOLDOWN_SECS: i64 = 3600;
+const TRANSIENT_COOLDOWN_SECS: i64 = 120;
+
 #[derive(Default)]
 pub struct DraftCache {
     entries: Mutex<HashMap<String, CachedDraft>>,
+    cooldowns: Mutex<HashMap<String, i64>>,
 }
 
 impl DraftCache {
@@ -117,6 +123,25 @@ impl DraftCache {
                     output,
                 },
             );
+        }
+    }
+
+    pub fn is_cooled_down(&self, model_key: &str, now: i64) -> bool {
+        let Ok(mut guard) = self.cooldowns.lock() else {
+            return false;
+        };
+        if let Some(&until) = guard.get(model_key) {
+            if now < until {
+                return true;
+            }
+            guard.remove(model_key);
+        }
+        false
+    }
+
+    pub fn mark_cooldown(&self, model_key: String, until: i64) {
+        if let Ok(mut guard) = self.cooldowns.lock() {
+            guard.insert(model_key, until);
         }
     }
 }
@@ -333,10 +358,44 @@ pub fn build_provider_request(
             { "role": "user", "content": user_content }
         ]
     });
+    if ai.provider == "qwen" {
+        payload["enable_thinking"] = serde_json::json!(false);
+    }
     if !use_vision_model {
         payload["response_format"] = serde_json::json!({ "type": "json_object" });
     }
     (ai.endpoint.clone(), payload)
+}
+
+fn extract_api_error(raw: &str) -> Option<String> {
+    let val: serde_json::Value = serde_json::from_str(raw).ok()?;
+    let err = val.get("error")?;
+    let code = err
+        .get("code")
+        .and_then(|v| {
+            v.as_str()
+                .map(str::to_string)
+                .or_else(|| v.as_i64().map(|n| n.to_string()))
+        })
+        .unwrap_or_default();
+    let status = err
+        .get("status")
+        .and_then(|v| v.as_str())
+        .unwrap_or_default();
+    let msg = err
+        .get("message")
+        .and_then(|v| v.as_str())
+        .unwrap_or_default();
+    if code.is_empty() && status.is_empty() && msg.is_empty() {
+        return None;
+    }
+    let tag = match (code.is_empty(), status.is_empty()) {
+        (false, false) => format!("{code}/{status}"),
+        (false, true) => code,
+        (true, false) => status.to_string(),
+        (true, true) => "error".to_string(),
+    };
+    Some(format!("api error [{tag}]: {msg}"))
 }
 
 impl DraftTransport for CurlDraftTransport {
@@ -419,7 +478,10 @@ impl DraftTransport for CurlDraftTransport {
                     .into_iter()
                     .find_map(|c| c.content)
                     .and_then(|c| c.parts.into_iter().find_map(|p| p.text))
-                    .ok_or_else(|| "empty gemini response".to_string())
+                    .ok_or_else(|| {
+                        extract_api_error(&raw)
+                            .unwrap_or_else(|| "empty gemini response".to_string())
+                    })
             } else {
                 let parsed: OpenAiResponse =
                     serde_json::from_str(&raw).map_err(|e| format!("ai parse: {e}"))?;
@@ -428,7 +490,9 @@ impl DraftTransport for CurlDraftTransport {
                     .into_iter()
                     .find_map(|c| c.message)
                     .and_then(|m| m.content)
-                    .ok_or_else(|| "empty ai response".to_string())
+                    .ok_or_else(|| {
+                        extract_api_error(&raw).unwrap_or_else(|| "empty ai response".to_string())
+                    })
             }
         })
     }
@@ -881,6 +945,7 @@ pub fn build_fallback_draft(
         subject,
         body,
         source: "fallback".to_string(),
+        model: None,
         total_bytes,
         over_attach_limit,
         attach_limit_bytes: CLIENT_ATTACH_LIMIT_BYTES,
@@ -966,6 +1031,114 @@ Critical Rules:\n\
     (system_prompt, user_prompt)
 }
 
+fn is_quota_or_permanent_error(err: &str) -> bool {
+    let low = err.to_ascii_lowercase();
+    [
+        "freetieronly",
+        "allocationquota",
+        "quota",
+        "arrearage",
+        "model_not_found",
+        "model not exist",
+        "invalid_api_key",
+        "unauthorized",
+        "permission_denied",
+        "[401",
+        "[403",
+        "[404",
+    ]
+    .iter()
+    .any(|needle| low.contains(needle))
+}
+
+fn push_unique(out: &mut Vec<String>, candidate: &str) {
+    let trimmed = candidate.trim();
+    if !trimmed.is_empty() && !out.iter().any(|existing| existing == trimmed) {
+        out.push(trimmed.to_string());
+    }
+}
+
+fn build_attempt_configs(ai: &AiConfig, has_images: bool) -> Vec<AiConfig> {
+    let mut attempts = Vec::new();
+    let has_primary_key = ai
+        .api_key
+        .as_deref()
+        .map(str::trim)
+        .is_some_and(|s| !s.is_empty());
+
+    if has_primary_key {
+        let use_vision = has_images && (ai.provider == "qwen" || ai.provider == "gemini");
+        let mut models = Vec::new();
+        if use_vision {
+            for m in &ai.free_vision_models {
+                push_unique(&mut models, m);
+            }
+            for m in &ai.paid_vision_models {
+                push_unique(&mut models, m);
+            }
+            if models.is_empty() {
+                push_unique(&mut models, &ai.vision_model);
+            }
+        } else {
+            for m in &ai.free_models {
+                push_unique(&mut models, m);
+            }
+            for m in &ai.paid_models {
+                push_unique(&mut models, m);
+            }
+            if models.is_empty() {
+                push_unique(&mut models, &ai.model);
+            }
+        }
+
+        for m in models {
+            attempts.push(AiConfig {
+                provider: ai.provider.clone(),
+                api_key: ai.api_key.clone(),
+                model: m.clone(),
+                vision_model: m,
+                endpoint: ai.endpoint.clone(),
+                timeout_secs: ai.timeout_secs,
+                free_models: Vec::new(),
+                paid_models: Vec::new(),
+                free_vision_models: Vec::new(),
+                paid_vision_models: Vec::new(),
+                fallback_targets: Vec::new(),
+            });
+        }
+    }
+
+    for fb in &ai.fallback_targets {
+        if fb.api_key.trim().is_empty() {
+            continue;
+        }
+        let use_vision = has_images && (fb.provider == "qwen" || fb.provider == "gemini");
+        let chosen = if use_vision {
+            &fb.vision_model
+        } else {
+            &fb.model
+        };
+        if chosen.trim().is_empty() {
+            continue;
+        }
+        attempts.push(AiConfig {
+            provider: fb.provider.clone(),
+            api_key: Some(fb.api_key.clone()),
+            model: chosen.clone(),
+            vision_model: chosen.clone(),
+            endpoint: fb.endpoint.clone(),
+            timeout_secs: ai.timeout_secs,
+            free_models: Vec::new(),
+            paid_models: Vec::new(),
+            free_vision_models: Vec::new(),
+            paid_vision_models: Vec::new(),
+            fallback_targets: Vec::new(),
+        });
+    }
+
+    attempts
+}
+
 pub async fn generate_email_draft(
     ai: &AiConfig,
     cache: &DraftCache,
@@ -981,47 +1154,74 @@ pub async fn generate_email_draft(
         return hit;
     }
 
-    if ai
-        .api_key
-        .as_deref()
-        .map(str::trim)
-        .unwrap_or("")
-        .is_empty()
-    {
+    let (inspected, visuals) = inspect_attachments(ai, items).await;
+    let has_images = visuals.iter().any(|v| v.mime.starts_with("image/"));
+    let all_attempts = build_attempt_configs(ai, has_images);
+    if all_attempts.is_empty() {
         return build_fallback_draft(items, total_bytes, over_attach_limit);
     }
 
-    let (inspected, visuals) = inspect_attachments(ai, items).await;
     let (system_prompt, user_prompt) =
         build_email_prompts(&inspected, total_bytes, over_attach_limit);
 
-    match transport
-        .complete(ai, system_prompt, &user_prompt, &visuals)
-        .await
-    {
-        Ok(raw) => {
-            if let Some((subject, body)) = parse_llm_draft(&raw) {
-                let output = DraftOutput {
-                    subject,
-                    body,
-                    source: ai.provider.clone(),
-                    total_bytes,
-                    over_attach_limit,
-                    attach_limit_bytes: CLIENT_ATTACH_LIMIT_BYTES,
-                };
-                cache.insert(cache_key, output.clone(), now);
-                output
-            } else {
-                eprintln!(
-                    "ai_draft parse fallback ({}): invalid JSON payload",
-                    ai.provider
-                );
-                build_fallback_draft(items, total_bytes, over_attach_limit)
-            }
-        }
-        Err(err) => {
-            eprintln!("ai_draft transport fallback ({}): {err}", ai.provider);
-            build_fallback_draft(items, total_bytes, over_attach_limit)
+    let mut active_attempts: Vec<AiConfig> = all_attempts
+        .iter()
+        .filter(|cand| {
+            let key = format!("{}:{}", cand.provider, cand.model);
+            !cache.is_cooled_down(&key, now)
+        })
+        .cloned()
+        .collect();
+    if active_attempts.is_empty() {
+        if let Some(last) = all_attempts.last() {
+            active_attempts.push(last.clone());
         }
     }
+
+    for cand in &active_attempts {
+        let model_key = format!("{}:{}", cand.provider, cand.model);
+        match transport
+            .complete(cand, system_prompt, &user_prompt, &visuals)
+            .await
+        {
+            Ok(raw) => {
+                if let Some((subject, body)) = parse_llm_draft(&raw) {
+                    eprintln!(
+                        "ai_draft ok: provider={} model={}",
+                        cand.provider, cand.model
+                    );
+                    let output = DraftOutput {
+                        subject,
+                        body,
+                        source: cand.provider.clone(),
+                        model: Some(cand.model.clone()),
+                        total_bytes,
+                        over_attach_limit,
+                        attach_limit_bytes: CLIENT_ATTACH_LIMIT_BYTES,
+                    };
+                    cache.insert(cache_key, output.clone(), now);
+                    return output;
+                }
+                eprintln!(
+                    "ai_draft parse fallback ({}:{}): invalid JSON payload",
+                    cand.provider, cand.model
+                );
+                cache.mark_cooldown(model_key, now + TRANSIENT_COOLDOWN_SECS);
+            }
+            Err(err) => {
+                let ttl = if is_quota_or_permanent_error(&err) {
+                    QUOTA_COOLDOWN_SECS
+                } else {
+                    TRANSIENT_COOLDOWN_SECS
+                };
+                eprintln!(
+                    "ai_draft attempt failed ({}:{}, cooldown={}s): {}",
+                    cand.provider, cand.model, ttl, err
+                );
+                cache.mark_cooldown(model_key, now + ttl);
+            }
+        }
+    }
+
+    build_fallback_draft(items, total_bytes, over_attach_limit)
 }
