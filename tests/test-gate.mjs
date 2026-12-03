@@ -117,6 +117,7 @@ test("sites-rs nginx templates validate signed cookies, routes, and placeholders
     "location ^~ /u/admin/inbox/",
     "location ^~ /u/_internal_inbox_files/",
     "location ^~ /u/_internal_space_view/",
+    "client_max_body_size 2g;",
     "media-src 'self' blob:;",
     `add_header Alt-Svc 'h3=":443"; ma=86400' always;`,
   ]) {

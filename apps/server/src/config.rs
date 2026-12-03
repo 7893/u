@@ -323,7 +323,7 @@ impl Config {
         let max_upload_bytes = get_val("U_MAX_UPLOAD_BYTES")
             .and_then(|v| v.parse::<u64>().ok())
             .filter(|&v| v > 0)
-            .unwrap_or(1024 * 1024 * 1024);
+            .unwrap_or(2 * 1024 * 1024 * 1024);
         let max_inbox_bytes = get_val("U_MAX_INBOX_BYTES")
             .and_then(|v| v.parse::<u64>().ok())
             .filter(|&v| v > 0)

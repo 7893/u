@@ -208,7 +208,7 @@ export function initUploader({ renderQueue, onRefreshStats }) {
   uppy.on("restriction-failed", (file, error) => {
     const fname = file && file.name ? `「${file.name}」` : "所选文件";
     if (file && file.size > MAX_FILE_BYTES) {
-      showToast(`${fname} 超过单文件 1 GB 上限`);
+      showToast(`${fname} 超过单文件 2 GB 上限`);
     } else {
       showToast((error && error.message) || `${fname} 无法添加`);
     }

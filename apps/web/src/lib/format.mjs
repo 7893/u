@@ -1,4 +1,4 @@
-export const MAX_FILE_BYTES = 1024 * 1024 * 1024;
+export const MAX_FILE_BYTES = 2 * 1024 * 1024 * 1024;
 export const EMAIL_ATTACH_LIMIT_BYTES = 25 * 1024 * 1024;
 export const $ = (id) => document.getElementById(id);
 
