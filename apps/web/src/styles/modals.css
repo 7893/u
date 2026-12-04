@@ -16,8 +16,10 @@
 .drag-veil * { pointer-events: none; }
 
 @media (prefers-color-scheme: dark) {
-  .drag-veil { background: rgba(11, 15, 21, 0.86); }
+  :root:not([data-theme="light"]) .drag-veil { background: rgba(11, 15, 21, 0.86); }
 }
+
+:root[data-theme="dark"] .drag-veil { background: rgba(11, 15, 21, 0.86); }
 
 .drag-veil-box {
   width: min(100%, 420px);
@@ -145,6 +147,7 @@
 
 .pdf-page-total { color: var(--azure-text); opacity: 0.8; white-space: nowrap; }
 .pdf-bar-tools { display: inline-flex; align-items: center; gap: 5px; flex-wrap: wrap; }
+.pdf-bar-sep { width: 1px; height: 18px; background: var(--line-strong); margin: 0 2px; flex-shrink: 0; }
 
 .pdf-tool-btn {
   appearance: none;
@@ -231,8 +234,85 @@
 .pdf-tool-pill.is-primary { border-color: transparent; background: var(--azure); color: var(--azure-fg); }
 .pdf-tool-pill.is-primary:hover { background: var(--azure-hover); }
 
+.pdf-workspace {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  overflow: hidden;
+  background: var(--canvas);
+}
+
+.pdf-thumbs-panel {
+  width: 164px;
+  flex-shrink: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  background: var(--tray-bg);
+  border-right: 1px solid var(--line);
+  padding: 10px 10px 20px;
+}
+
+.pdf-thumbs-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.pdf-thumb-item {
+  appearance: none;
+  width: 100%;
+  padding: 6px;
+  border-radius: 8px;
+  border: 1.5px solid transparent;
+  background: transparent;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+  cursor: pointer;
+  transition: background-color 0.14s ease, border-color 0.14s ease;
+}
+
+.pdf-thumb-item:hover {
+  background: var(--line);
+}
+
+.pdf-thumb-item.is-active {
+  border-color: var(--azure);
+  background: var(--azure-tint);
+}
+
+.pdf-thumb-frame {
+  width: 100%;
+  background: #ffffff;
+  border-radius: 4px;
+  overflow: hidden;
+  box-shadow: 0 2px 8px -2px rgba(15, 23, 42, 0.18);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.pdf-thumb-frame canvas {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.pdf-thumb-num {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.pdf-thumb-item.is-active .pdf-thumb-num {
+  color: var(--azure-text);
+}
+
 .pdf-stage {
   flex: 1;
+  min-width: 0;
   overflow: auto;
   overscroll-behavior: contain;
   -webkit-overflow-scrolling: touch;
@@ -301,6 +381,8 @@
   .pdf-dialog { width: 100%; height: 100%; border-radius: 0; border: 0; }
   .pdf-bar { padding: 8px 10px; }
   .pdf-bar-tools { flex: 1 1 100%; }
+  .pdf-bar-sep { display: none; }
+  .pdf-thumbs-panel { width: 120px; padding: 8px 6px 16px; }
 }
 
 .media-stage { display: flex; flex-direction: column; align-items: center; justify-content: flex-start; padding: 20px; }

@@ -110,8 +110,23 @@ export function encodePathSegments(relPath) {
     .join("/");
 }
 
+export function formatDisplayFilename(name) {
+  const raw = String(name || "");
+  if (!raw) return "";
+  // Preserve standard locale tags like en_GB, en_US, zh_CN, zh_TW while turning noisy underscores into clean spaces.
+  const placeholders = [];
+  let s = raw.replace(/(?:^|[_\-.])((?:en|zh|ja|ko|fr|de|it)_[A-Z]{2})(?=[.\-_ ]|$)/g, (m, tag) => {
+    const idx = placeholders.push(tag) - 1;
+    const lead = m.startsWith(".") || m.startsWith("-") ? m[0] : " ";
+    return `${lead}\u0000LOC${idx}\u0000`;
+  });
+  s = s.replace(/\._+/g, ". ").replace(/_+/g, " ").replace(/\s{2,}/g, " ").trim();
+  s = s.replace(/\u0000LOC(\d+)\u0000/g, (_, i) => placeholders[Number(i)] || "");
+  return s;
+}
+
 export function appendBreakableFilename(el, text) {
-  const parts = String(text || "").split(/([_-])/);
+  const parts = String(text || "").split(/([_\-\s])/);
   for (const part of parts) {
     if (!part) continue;
     el.appendChild(document.createTextNode(part));
@@ -119,6 +134,18 @@ export function appendBreakableFilename(el, text) {
       el.appendChild(document.createElement("wbr"));
     }
   }
+}
+
+export function classifyDeliveryIcon(ext, name = "") {
+  const e = String(ext || "").toUpperCase();
+  const n = String(name || "").toLowerCase();
+  if (e === "PDF" || n.endsWith(".pdf")) return "att-icon-pdf";
+  if (/^(DOC|DOCX|RTF|ODT|TXT|MD)$/.test(e)) return "att-icon-doc";
+  if (/^(XLS|XLSX|CSV|ODS)$/.test(e)) return "att-icon-xls";
+  if (/^(PPT|PPTX|KEY)$/.test(e)) return "att-icon-ppt";
+  if (/^(ZIP|RAR|7Z|TAR|GZ|TGZ|BZ2|XZ)$/.test(e)) return "att-icon-zip";
+  if (/^(PNG|JPG|JPEG|WEBP|GIF|SVG|HEIC|AVIF|MP4|MOV|MKV|WEBM|MP3|WAV|M4A)$/.test(e)) return "att-icon-med";
+  return "att-icon-ref";
 }
 
 export function makeInlineSvg(paths, viewBox = "0 0 16 16", size = 13, strokeWidth = 1.9) {

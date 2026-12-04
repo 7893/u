@@ -26,6 +26,64 @@ import { closeAnyViewer } from "./viewers/index.mjs";
 import { flushPdfTelemetry, isPdfOpen, resumePdfTimer, setPdfStatsRefreshCallback } from "./viewers/pdf.mjs";
 
 const PAGE_ENTER_TS = Date.now();
+const THEME_STORAGE_KEY = "u_theme_pref";
+const THEME_MODES = ["auto", "light", "dark"];
+const THEME_LABELS = { auto: "自动", light: "浅色", dark: "深色" };
+
+function applyThemeMode(mode) {
+  const valid = THEME_MODES.includes(mode) ? mode : "auto";
+  const root = document.documentElement;
+  if (valid === "auto") {
+    delete root.dataset.theme;
+  } else {
+    root.dataset.theme = valid;
+  }
+  const btn = $("btn-theme");
+  const lbl = $("theme-label");
+  if (lbl) lbl.textContent = THEME_LABELS[valid];
+  if (btn) {
+    btn.title = `当前外观：${THEME_LABELS[valid]}（点击切换）`;
+    const icoAuto = btn.querySelector(".ico-theme-auto");
+    const icoLight = btn.querySelector(".ico-theme-light");
+    const icoDark = btn.querySelector(".ico-theme-dark");
+    if (icoAuto) icoAuto.toggleAttribute("hidden", valid !== "auto");
+    if (icoLight) icoLight.toggleAttribute("hidden", valid !== "light");
+    if (icoDark) icoDark.toggleAttribute("hidden", valid !== "dark");
+  }
+  const metaLight = $("meta-theme-light");
+  const metaDark = $("meta-theme-dark");
+  if (metaLight && metaDark) {
+    if (valid === "light") {
+      metaLight.content = "#edf0f4";
+      metaDark.content = "#edf0f4";
+    } else if (valid === "dark") {
+      metaLight.content = "#0b0f15";
+      metaDark.content = "#0b0f15";
+    } else {
+      metaLight.content = "#edf0f4";
+      metaDark.content = "#0b0f15";
+    }
+  }
+  return valid;
+}
+
+function initThemeControl() {
+  let current = "auto";
+  try {
+    current = localStorage.getItem(THEME_STORAGE_KEY) || "auto";
+  } catch (_) {}
+  current = applyThemeMode(current);
+  const btn = $("btn-theme");
+  if (btn) {
+    btn.addEventListener("click", () => {
+      const idx = THEME_MODES.indexOf(current);
+      current = applyThemeMode(THEME_MODES[(idx + 1) % THEME_MODES.length]);
+      try {
+        localStorage.setItem(THEME_STORAGE_KEY, current);
+      } catch (_) {}
+    });
+  }
+}
 
 function mountTelemetry() {
   try {
@@ -62,8 +120,9 @@ async function refreshStatsInPlace() {
   applyDownloadedCountDiffs(previous, res.downloads);
 
   if (JSON.stringify(appState.inboxReceipts) !== JSON.stringify(res.receipts)) {
+    const grew = (res.receipts || []).length > (appState.inboxReceipts || []).length;
     appState.inboxReceipts = res.receipts;
-    renderReceipts({ onRefreshStats: refreshStatsInPlace, onRefreshAll: () => loadWorkspace() });
+    renderReceipts({ onRefreshStats: refreshStatsInPlace, onRefreshAll: () => loadWorkspace(), autoOpen: grew });
   }
 }
 
@@ -127,6 +186,7 @@ function clearWorkspaceUI() {
 }
 
 async function boot() {
+  initThemeControl();
   mountTelemetry();
   setPdfStatsRefreshCallback(refreshStatsInPlace);
 
@@ -135,6 +195,7 @@ async function boot() {
   const gateForm = $("gate-form");
   const capsuleBar = $("capsule-bar");
   const pwdInput = $("pwd-input");
+  const btnPwdToggle = $("btn-pwd-toggle");
   const gateErr = $("gate-err");
   const btnUnlock = $("btn-unlock");
   const unlockLabel = $("unlock-label");
@@ -143,6 +204,24 @@ async function boot() {
   let logoutPending = false;
   let logoutInFlight = false;
   let authAttempts = 0;
+
+  function setPwdVisible(visible) {
+    if (!pwdInput || !btnPwdToggle) return;
+    pwdInput.type = visible ? "text" : "password";
+    btnPwdToggle.setAttribute("aria-pressed", visible ? "true" : "false");
+    btnPwdToggle.setAttribute("aria-label", visible ? "隐藏口令" : "显示口令");
+    const icoShow = btnPwdToggle.querySelector(".ico-eye-show");
+    const icoHide = btnPwdToggle.querySelector(".ico-eye-hide");
+    if (icoShow) icoShow.toggleAttribute("hidden", visible);
+    if (icoHide) icoHide.toggleAttribute("hidden", !visible);
+  }
+
+  if (btnPwdToggle) {
+    btnPwdToggle.addEventListener("click", () => {
+      setPwdVisible(pwdInput.type === "password");
+      pwdInput.focus();
+    });
+  }
 
   function showGateMessage(message) {
     gateErr.textContent = message;
@@ -211,6 +290,7 @@ async function boot() {
     viewWs.hidden = true;
     viewGate.hidden = false;
     pwdInput.value = "";
+    setPwdVisible(false);
     if (!logoutPending && window.innerWidth >= 760) pwdInput.focus();
   }
 

@@ -70,10 +70,10 @@ function updateToolbarDom(dom, items, { idleCountText = "未选文件", idleByte
   const { bar, countEl, bytesEl, btnClear, btnDelete, btnDownload, btnEmail } = dom;
   if (!bar || !countEl || !bytesEl) return;
 
-  bar.hidden = false;
   const hasItems = items.length > 0;
   const isAdmin = appState.role === "admin";
 
+  bar.hidden = !hasItems;
   bar.classList.toggle("is-idle", !hasItems);
   if (btnClear) btnClear.disabled = !hasItems;
   if (btnDownload) btnDownload.disabled = !hasItems;
@@ -81,6 +81,9 @@ function updateToolbarDom(dom, items, { idleCountText = "未选文件", idleByte
   if (btnDelete) {
     btnDelete.hidden = !isAdmin;
     btnDelete.disabled = !isAdmin || !hasItems;
+    btnDelete.classList.remove("is-confirming");
+    btnDelete.dataset.armed = "";
+    btnDelete.textContent = "批量删除";
     btnDelete.title = hasItems
       ? `从服务器永久删除所选 ${items.length} 个文件`
       : "勾选文件后可批量删除";
@@ -99,9 +102,9 @@ function updateToolbarDom(dom, items, { idleCountText = "未选文件", idleByte
   }
   const over = totalBytes > EMAIL_ATTACH_LIMIT_BYTES;
 
-  countEl.textContent = `已选 ${items.length} 份文件`;
+  countEl.textContent = `已选 ${items.length} 份`;
   bytesEl.textContent = over
-    ? `${fmt(totalBytes)} · 超 25 MB 将仅发清单`
+    ? `${fmt(totalBytes)} · 超 25 MB 仅发清单`
     : `${fmt(totalBytes)} / 25 MB`;
   bytesEl.classList.toggle("is-over", over);
 }
@@ -111,21 +114,47 @@ function wireToolbarDom(
   store,
   { scope, onOpenComposer, onRefreshStats, onRefreshAll, idleCountText, idleBytesText } = {}
 ) {
-  const renderFn = () => updateToolbarDom(dom, store.getItems(), { idleCountText, idleBytesText });
+  let deleteArmTimer = null;
+  const disarmDelete = () => {
+    if (deleteArmTimer) {
+      clearTimeout(deleteArmTimer);
+      deleteArmTimer = null;
+    }
+    if (dom.btnDelete) {
+      dom.btnDelete.dataset.armed = "";
+      dom.btnDelete.classList.remove("is-confirming");
+      dom.btnDelete.textContent = "批量删除";
+    }
+  };
+
+  const renderFn = () => {
+    disarmDelete();
+    updateToolbarDom(dom, store.getItems(), { idleCountText, idleBytesText });
+  };
   renderFn();
   const unsubscribe = store.onChange(renderFn);
 
   if (dom.btnClear) {
-    dom.btnClear.addEventListener("click", () => store.clear());
+    dom.btnClear.addEventListener("click", () => {
+      disarmDelete();
+      store.clear();
+    });
   }
   if (dom.btnDelete) {
     dom.btnDelete.addEventListener("click", async () => {
       if (appState.role !== "admin") return;
       const items = store.getItems();
       if (!items.length) return;
-      const msg = `确认从服务器永久删除所选的 ${items.length} 个文件？此操作不可撤销。`;
-      if (!window.confirm(msg)) return;
+      if (dom.btnDelete.dataset.armed !== "1") {
+        dom.btnDelete.dataset.armed = "1";
+        dom.btnDelete.classList.add("is-confirming");
+        dom.btnDelete.textContent = `确认删除 ${items.length} 份？`;
+        if (deleteArmTimer) clearTimeout(deleteArmTimer);
+        deleteArmTimer = setTimeout(disarmDelete, 4500);
+        return;
+      }
 
+      disarmDelete();
       dom.btnDelete.disabled = true;
       try {
         const res = await deleteAdminBatch(appState.activeSpace, items);

@@ -1,4 +1,4 @@
-import { $, fmt } from "../lib/format.mjs";
+import { $, fmt, formatDisplayFilename } from "../lib/format.mjs";
 import { appState } from "../lib/state.mjs";
 import { emitTrack } from "../lib/telemetry.mjs";
 
@@ -113,9 +113,18 @@ function cleanupPdfObservers() {
   if (pdfSession.renderObs) pdfSession.renderObs.disconnect();
   if (pdfSession.viewObs) pdfSession.viewObs.disconnect();
   if (pdfSession.resizeObs) pdfSession.resizeObs.disconnect();
+  if (pdfSession.thumbObs) pdfSession.thumbObs.disconnect();
   if (pdfSession.resizeTimer) {
     clearTimeout(pdfSession.resizeTimer);
     pdfSession.resizeTimer = null;
+  }
+  if (pdfSession.thumbTasks) {
+    for (const task of pdfSession.thumbTasks.values()) {
+      try {
+        if (task) task.cancel();
+      } catch (_) {}
+    }
+    pdfSession.thumbTasks.clear();
   }
   if (pdfSession.renderTasks) {
     for (const entry of pdfSession.renderTasks.values()) {
@@ -178,6 +187,24 @@ export function closePdfReader(reason = "close") {
   if (btnFs) {
     btnFs.classList.remove("is-active");
     btnFs.setAttribute("aria-pressed", "false");
+  }
+  const btnThumbs = $("pdf-thumbs-toggle");
+  const sepThumbs = $("pdf-thumbs-sep");
+  const thumbsPanel = $("pdf-thumbs-panel");
+  const thumbsList = $("pdf-thumbs-list");
+  if (btnThumbs) {
+    btnThumbs.classList.remove("is-active");
+    btnThumbs.setAttribute("aria-pressed", "false");
+    btnThumbs.hidden = true;
+  }
+  if (sepThumbs) sepThumbs.hidden = true;
+  if (thumbsPanel) thumbsPanel.hidden = true;
+  if (thumbsList) {
+    for (const c of thumbsList.querySelectorAll("canvas")) {
+      c.width = 0;
+      c.height = 0;
+    }
+    thumbsList.replaceChildren();
   }
   const pagesEl = $("pdf-pages");
   if (pagesEl) {
@@ -315,6 +342,7 @@ function wirePdfModalControls() {
   const btnZoomOut = $("pdf-zoom-out");
   const btnZoomReset = $("pdf-zoom-ind");
   const btnFullscreen = $("pdf-fullscreen");
+  const btnThumbs = $("pdf-thumbs-toggle");
   const pageInput = $("pdf-page-input");
   const btnFindToggle = $("pdf-find-toggle");
   const findBar = $("pdf-find-bar");
@@ -347,6 +375,7 @@ function wirePdfModalControls() {
         if (typeof pdfSession.evictDistantPages === "function") pdfSession.evictDistantPages(clamped);
       }
       if (typeof pdfSession.ensurePageRendered === "function") pdfSession.ensurePageRendered(clamped);
+      if (typeof pdfSession.syncActiveThumb === "function") pdfSession.syncActiveThumb(clamped);
     }
     setPdfPageDisplay(clamped, pdfSession.totalPages);
   };
@@ -416,10 +445,16 @@ function wirePdfModalControls() {
     }
   };
 
+  const toggleThumbs = () => {
+    if (!pdfSession || pdfSession.totalPages <= 1) return;
+    if (typeof pdfSession.toggleThumbsPanel === "function") pdfSession.toggleThumbsPanel();
+  };
+
   if (btnZoomIn) btnZoomIn.addEventListener("click", () => pdfSession && setZoom(pdfSession.zoom + 0.25));
   if (btnZoomOut) btnZoomOut.addEventListener("click", () => pdfSession && setZoom(pdfSession.zoom - 0.25));
   if (btnZoomReset) btnZoomReset.addEventListener("click", () => setZoom(1.0));
   if (btnFullscreen) btnFullscreen.addEventListener("click", toggleFullscreen);
+  if (btnThumbs) btnThumbs.addEventListener("click", toggleThumbs);
 
   const openFindBar = () => {
     if (!pdfSession || !findBar) return;
@@ -549,6 +584,9 @@ function wirePdfModalControls() {
     } else if (e.key.toLowerCase() === "f" && !e.ctrlKey && !e.metaKey && !e.altKey) {
       e.preventDefault();
       toggleFullscreen();
+    } else if (e.key.toLowerCase() === "t" && !e.ctrlKey && !e.metaKey && !e.altKey) {
+      e.preventDefault();
+      toggleThumbs();
     }
   });
 }
@@ -576,7 +614,7 @@ export async function openPdfReader(item, batchId, viewHref, dlHref, trigger) {
     return;
   }
 
-  titleEl.textContent = item.name;
+  titleEl.textContent = formatDisplayFilename(item.name);
   setPdfPageDisplay(1, 0);
   if (zoomInd) zoomInd.textContent = "100%";
   extLink.href = viewHref;
@@ -630,12 +668,18 @@ export async function openPdfReader(item, batchId, viewHref, dlHref, trigger) {
     renderObs: null,
     viewObs: null,
     resizeObs: null,
+    thumbObs: null,
+    thumbTasks: new Map(),
+    thumbItems: [],
+    thumbsBuilt: false,
     resizeTimer: null,
     flushedClose: false,
     trigger,
     rerenderVisible: () => {},
     ensurePageRendered: async () => {},
     evictDistantPages: () => {},
+    syncActiveThumb: () => {},
+    toggleThumbsPanel: () => {},
     runSearch: async () => {},
     stepSearch: () => {},
     clearSearch: () => {},
@@ -689,6 +733,10 @@ export async function openPdfReader(item, batchId, viewHref, dlHref, trigger) {
     sess.pdfDoc = pdfDoc;
     sess.totalPages = pdfDoc.numPages;
     setPdfPageDisplay(1, pdfDoc.numPages);
+    const btnThumbs = $("pdf-thumbs-toggle");
+    const sepThumbs = $("pdf-thumbs-sep");
+    if (btnThumbs) btnThumbs.hidden = pdfDoc.numPages <= 1;
+    if (sepThumbs) sepThumbs.hidden = pdfDoc.numPages <= 1;
     if (progressBar) {
       progressBar.classList.remove("is-indeterminate");
       progressBar.style.width = "100%";
@@ -1016,6 +1064,124 @@ export async function openPdfReader(item, batchId, viewHref, dlHref, trigger) {
     }
     pagesEl.appendChild(frag);
 
+    const thumbsPanel = $("pdf-thumbs-panel");
+    const thumbsList = $("pdf-thumbs-list");
+    const syncActiveThumb = (pageNum) => {
+      if (!sess.thumbItems.length) return;
+      for (let i = 0; i < sess.thumbItems.length; i++) {
+        const active = i + 1 === pageNum;
+        sess.thumbItems[i].classList.toggle("is-active", active);
+        if (active && thumbsPanel && !thumbsPanel.hidden) {
+          sess.thumbItems[i].scrollIntoView({ block: "nearest" });
+        }
+      }
+    };
+    sess.syncActiveThumb = syncActiveThumb;
+
+    const renderThumbNum = async (pageNum) => {
+      if (pdfSession !== sess || !sess.pdfDoc) return;
+      const itemBtn = sess.thumbItems[pageNum - 1];
+      if (!itemBtn || itemBtn.dataset.rendered === "1" || sess.thumbTasks.has(pageNum)) return;
+      const frame = itemBtn.querySelector(".pdf-thumb-frame");
+      if (!frame) return;
+      let pg = null;
+      try {
+        pg = await sess.pdfDoc.getPage(pageNum);
+        if (pdfSession !== sess) return;
+        const vp1 = pg.getViewport({ scale: 1 });
+        const targetW = 128;
+        const cssScale = targetW / vp1.width;
+        const dpr = Math.min(2, window.devicePixelRatio || 1);
+        const vp = pg.getViewport({ scale: cssScale * dpr });
+        const canvas = document.createElement("canvas");
+        canvas.width = Math.round(vp.width);
+        canvas.height = Math.round(vp.height);
+        const ctx = canvas.getContext("2d", { alpha: false });
+        const task = pg.render({ canvasContext: ctx, viewport: vp });
+        sess.thumbTasks.set(pageNum, task);
+        await task.promise;
+        if (pdfSession !== sess) return;
+        frame.replaceChildren(canvas);
+        itemBtn.dataset.rendered = "1";
+      } catch (_) {
+      } finally {
+        sess.thumbTasks.delete(pageNum);
+        if (pg) {
+          try { pg.cleanup(); } catch (_) {}
+        }
+      }
+    };
+
+    const ensureThumbsBuilt = () => {
+      if (sess.thumbsBuilt || !thumbsPanel || !thumbsList || sess.totalPages <= 1) return;
+      sess.thumbsBuilt = true;
+      const aspect = baseVp.height / baseVp.width;
+      const estThumbH = Math.max(64, Math.min(190, Math.round(128 * aspect)));
+      const tFrag = document.createDocumentFragment();
+      for (let i = 1; i <= sess.totalPages; i++) {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = i === sess.activePage ? "pdf-thumb-item is-active" : "pdf-thumb-item";
+        btn.dataset.page = String(i);
+        btn.setAttribute("aria-label", `跳转到第 ${i} 页`);
+        const frame = document.createElement("div");
+        frame.className = "pdf-thumb-frame";
+        frame.style.minHeight = `${estThumbH}px`;
+        const num = document.createElement("span");
+        num.className = "pdf-thumb-num";
+        num.textContent = String(i);
+        btn.append(frame, num);
+        btn.addEventListener("click", () => {
+          const slot = sess.slots[i - 1];
+          if (slot) {
+            slot.scrollIntoView({ behavior: "smooth", block: "start" });
+            if (i !== sess.activePage) {
+              commitCurrentPdfPageDwell();
+              sess.activePage = i;
+              sess.pagesViewed.add(i);
+              if (i > sess.maxPage) sess.maxPage = i;
+              setPdfPageDisplay(i, sess.totalPages);
+              checkPdfMilestones();
+              evictDistantPages(i);
+            }
+            renderPageNum(i);
+            syncActiveThumb(i);
+          }
+        });
+        sess.thumbItems.push(btn);
+        tFrag.appendChild(btn);
+      }
+      thumbsList.replaceChildren(tFrag);
+      sess.thumbObs = new IntersectionObserver(
+        (entries) => {
+          for (const en of entries) {
+            if (en.isIntersecting) {
+              renderThumbNum(Number(en.target.dataset.page));
+            }
+          }
+        },
+        { root: thumbsPanel, rootMargin: "240px 0px" }
+      );
+      for (const itemBtn of sess.thumbItems) sess.thumbObs.observe(itemBtn);
+    };
+
+    sess.toggleThumbsPanel = () => {
+      if (!thumbsPanel) return;
+      const opening = thumbsPanel.hidden;
+      thumbsPanel.hidden = !opening;
+      if (btnThumbs) {
+        btnThumbs.classList.toggle("is-active", opening);
+        btnThumbs.setAttribute("aria-pressed", opening ? "true" : "false");
+      }
+      if (opening) {
+        ensureThumbsBuilt();
+        syncActiveThumb(sess.activePage);
+      }
+      if (typeof sess.refitScale === "function") {
+        requestAnimationFrame(() => sess.refitScale());
+      }
+    };
+
     const visibleSet = new Set([1]);
     sess.rerenderVisible = () => {
       for (let i = 1; i <= sess.totalPages; i++) {
@@ -1095,6 +1261,7 @@ export async function openPdfReader(item, batchId, viewHref, dlHref, trigger) {
           sess.pagesViewed.add(bestPage);
           if (bestPage > sess.maxPage) sess.maxPage = bestPage;
           setPdfPageDisplay(bestPage, sess.totalPages);
+          syncActiveThumb(bestPage);
           checkPdfMilestones();
           evictDistantPages(bestPage);
         }

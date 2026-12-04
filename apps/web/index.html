@@ -8,8 +8,8 @@
 <meta name="bingbot" content="noindex, nofollow, noarchive, nosnippet, noimageindex, max-snippet:0, max-image-preview:none">
 <meta name="baiduspider" content="noindex, nofollow, noarchive, nosnippet">
 <meta name="tdm-reservation" content="1">
-<meta name="theme-color" content="#eef4ff" media="(prefers-color-scheme: light)">
-<meta name="theme-color" content="#060a12" media="(prefers-color-scheme: dark)">
+<meta id="meta-theme-light" name="theme-color" content="#edf0f4" media="(prefers-color-scheme: light)">
+<meta id="meta-theme-dark" name="theme-color" content="#0b0f15" media="(prefers-color-scheme: dark)">
 <title>共享空间</title>
 <link rel="icon" href="data:,">
 <!-- U_FONT_PRELOAD -->
@@ -63,6 +63,17 @@
           </svg>
         </span>
         <input id="pwd-input" class="capsule-input" type="password" placeholder="输入访问口令…" aria-label="访问口令" required>
+        <button id="btn-pwd-toggle" class="capsule-eye" type="button" title="显示或隐藏口令" aria-label="显示口令" aria-pressed="false">
+          <svg class="ico-eye-show" viewBox="0 0 20 20" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M2 10s3-5.2 8-5.2S18 10 18 10s-3 5.2-8 5.2S2 10 2 10Z"/>
+            <circle cx="10" cy="10" r="2.3"/>
+          </svg>
+          <svg class="ico-eye-hide" viewBox="0 0 20 20" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" hidden>
+            <path d="M3 3l14 14"/>
+            <path d="M8.6 5.1A8.8 8.8 0 0 1 10 4.8c5 0 8 5.2 8 5.2a13.7 13.7 0 0 1-2.5 3.1"/>
+            <path d="M12.2 14.8A8.3 8.3 0 0 1 10 15.2c-5 0-8-5.2-8-5.2a14 14 0 0 1 3.3-3.7"/>
+          </svg>
+        </button>
         <button id="btn-unlock" class="capsule-submit" type="submit">
           <span id="unlock-label">开启</span>
           <svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -94,6 +105,21 @@
           <span class="admin-badge">管理员</span>
           <select id="admin-space-select" class="admin-space-select" aria-label="切换好友空间"></select>
         </div>
+
+        <button id="btn-theme" class="dock-theme" type="button" title="切换外观主题（自动 / 浅色 / 深色）" aria-label="切换外观主题">
+          <svg class="ico-theme-auto" viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="8" cy="8" r="5.5"/>
+            <path d="M8 2.5v11A5.5 5.5 0 0 0 8 2.5Z" fill="currentColor" fill-opacity="0.28"/>
+          </svg>
+          <svg class="ico-theme-light" viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" hidden>
+            <circle cx="8" cy="8" r="3"/>
+            <path d="M8 1.5v1.6M8 12.9v1.6M1.5 8h1.6M12.9 8h1.6M3.4 3.4l1.1 1.1M11.5 11.5l1.1 1.1M12.6 3.4l-1.1 1.1M4.5 11.5l-1.1 1.1"/>
+          </svg>
+          <svg class="ico-theme-dark" viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" hidden>
+            <path d="M13.5 9.8A5.5 5.5 0 1 1 6.2 2.5a4.4 4.4 0 0 0 7.3 7.3Z"/>
+          </svg>
+          <span id="theme-label" class="dock-theme-label">自动</span>
+        </button>
 
         <button id="btn-lock" class="dock-lock" type="button">
           <svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -201,31 +227,31 @@
           </div>
         </div>
 
-        <!-- Fixed-Height Batch Toolbar (Zero Layout Shift) -->
-        <div id="selection-bar" class="selection-bar is-idle" role="region" aria-label="批量操作栏">
-          <div class="selection-info">
-            <span id="selection-count" class="selection-count">未选文件</span>
-            <span id="selection-bytes" class="selection-bytes">勾选可批量处理</span>
-          </div>
-          <div class="selection-actions">
-            <button id="selection-clear" class="tool-ghost" type="button" disabled>取消选择</button>
-            <button id="selection-delete" class="tool-danger" type="button" hidden disabled>批量删除</button>
-            <button id="selection-download" class="tool-pill" type="button" disabled>批量下载</button>
-            <button id="selection-email" class="selection-btn-primary" type="button" disabled>
-              <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <rect x="1.8" y="3.2" width="12.4" height="9.6" rx="1.6"/>
-                <path d="m2.5 4.2 5.5 4.1 5.5-4.1"/>
-              </svg>
-              <span>邮件发送</span>
-            </button>
-          </div>
-        </div>
-
         <div id="delivery-root" class="delivery-root" aria-live="polite">
           <p class="delivery-state">解锁后加载共享内容…</p>
         </div>
       </section>
     </main>
+
+    <!-- Floating Bottom Action Bar (Only Visible When Items Selected) -->
+    <div id="selection-bar" class="selection-bar is-floating is-idle" role="region" aria-label="批量操作栏" hidden>
+      <div class="selection-info">
+        <span id="selection-count" class="selection-count">未选文件</span>
+        <span id="selection-bytes" class="selection-bytes">勾选可批量处理</span>
+      </div>
+      <div class="selection-actions">
+        <button id="selection-clear" class="tool-ghost" type="button" disabled>取消选择</button>
+        <button id="selection-delete" class="tool-danger" type="button" hidden disabled>批量删除</button>
+        <button id="selection-download" class="tool-pill" type="button" disabled>批量下载</button>
+        <button id="selection-email" class="selection-btn-primary" type="button" disabled>
+          <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <rect x="1.8" y="3.2" width="12.4" height="9.6" rx="1.6"/>
+            <path d="m2.5 4.2 5.5 4.1 5.5-4.1"/>
+          </svg>
+          <span>邮件发送</span>
+        </button>
+      </div>
+    </div>
   </div>
 </div>
 
@@ -294,11 +320,20 @@
         </div>
       </div>
       <div class="pdf-bar-tools">
+        <button id="pdf-thumbs-toggle" class="pdf-tool-btn" type="button" title="页面缩略图 (T)" aria-label="切换页面缩略图" aria-pressed="false" hidden>
+          <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <rect x="2" y="2.5" width="12" height="11" rx="1.6"/>
+            <path d="M6 2.5v11"/>
+          </svg>
+        </button>
+        <span id="pdf-thumbs-sep" class="pdf-bar-sep" aria-hidden="true" hidden></span>
         <button id="pdf-prev" class="pdf-tool-btn" type="button" title="上一页 (←)" aria-label="上一页">‹</button>
         <button id="pdf-next" class="pdf-tool-btn" type="button" title="下一页 (→)" aria-label="下一页">›</button>
+        <span class="pdf-bar-sep" aria-hidden="true"></span>
         <button id="pdf-zoom-out" class="pdf-tool-btn" type="button" title="缩小 (-)" aria-label="缩小">−</button>
         <button id="pdf-zoom-ind" class="pdf-zoom-ind" type="button" title="点击复位 100% 适配宽度" aria-label="复位缩放">100%</button>
         <button id="pdf-zoom-in" class="pdf-tool-btn" type="button" title="放大 (+)" aria-label="放大">+</button>
+        <span class="pdf-bar-sep" aria-hidden="true"></span>
         <button id="pdf-find-toggle" class="pdf-tool-btn" type="button" title="文档内搜索 (Ctrl+F)" aria-label="文档内搜索">
           <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <circle cx="7" cy="7" r="4.5"/>
@@ -310,6 +345,7 @@
             <path d="M2.5 6V2.5H6M10 2.5h3.5V6M13.5 10v3.5H10M6 13.5H2.5V10"/>
           </svg>
         </button>
+        <span class="pdf-bar-sep" aria-hidden="true"></span>
         <a id="pdf-ext-link" class="pdf-tool-pill" href="#" target="_blank" rel="noopener noreferrer" title="在新标签打开">新标签</a>
         <a id="pdf-dl-link" class="pdf-tool-pill is-primary" href="#" download>下载</a>
         <button id="pdf-close" class="pdf-tool-btn is-close" type="button" title="关闭 (Esc)" aria-label="关闭预览">✕</button>
@@ -326,15 +362,20 @@
       <button id="pdf-find-next" class="pdf-tool-btn" type="button" title="下一个 (Enter)" aria-label="下一个匹配">↓</button>
       <button id="pdf-find-close" class="pdf-tool-btn is-close" type="button" title="关闭搜索 (Esc)" aria-label="关闭搜索">✕</button>
     </div>
-    <div id="pdf-stage" class="pdf-stage">
-      <div id="pdf-status" class="pdf-status">
-        <p id="pdf-status-text" class="pdf-status-text" role="status">正在加载文档…</p>
-        <div class="pdf-progress-track">
-          <div id="pdf-progress-bar" class="pdf-progress-bar"></div>
+    <div class="pdf-workspace">
+      <aside id="pdf-thumbs-panel" class="pdf-thumbs-panel" aria-label="页面缩略图" hidden>
+        <div id="pdf-thumbs-list" class="pdf-thumbs-list"></div>
+      </aside>
+      <div id="pdf-stage" class="pdf-stage">
+        <div id="pdf-status" class="pdf-status">
+          <p id="pdf-status-text" class="pdf-status-text" role="status">正在加载文档…</p>
+          <div class="pdf-progress-track">
+            <div id="pdf-progress-bar" class="pdf-progress-bar"></div>
+          </div>
+          <button id="pdf-load-retry" class="pdf-retry-btn" type="button" hidden>重试预览</button>
         </div>
-        <button id="pdf-load-retry" class="pdf-retry-btn" type="button" hidden>重试预览</button>
+        <div id="pdf-pages" class="pdf-pages"></div>
       </div>
-      <div id="pdf-pages" class="pdf-pages"></div>
     </div>
   </div>
 </div>

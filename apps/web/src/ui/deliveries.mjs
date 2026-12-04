@@ -1,8 +1,10 @@
 import {
   $,
   appendBreakableFilename,
+  classifyDeliveryIcon,
   encodePathSegments,
   fmt,
+  formatDisplayFilename,
   getSingaporeYearMonth,
   groupByMonth,
   makeInlineSvg,
@@ -105,19 +107,46 @@ function buildDeliveryRow(item, batchId, batchMeta, onRefreshStats) {
 
   const ext = (item.ext || "PDF").toUpperCase();
   const icon = document.createElement("div");
-  icon.className = ext === "ZIP" ? "att-icon att-icon-ref" : "att-icon";
+  icon.className = `att-icon ${classifyDeliveryIcon(ext, item.name)}`;
   icon.setAttribute("aria-hidden", "true");
   const extEl = document.createElement("span");
   extEl.className = "att-ext";
   extEl.textContent = ext.slice(0, 4);
   icon.appendChild(extEl);
 
+  const encoded = encodePathSegments(item.path);
+  const q = spaceQuerySuffix();
+  const dlHref = `/u/files/${encoded}${q}`;
+  const viewHref = `/u/view/${encoded}${q}`;
+  const canPreview = !!(item.preview || detectViewerKind(item.name, item.ext));
+  const displayName = formatDisplayFilename(item.name);
+
   const body = document.createElement("div");
   body.className = "att-body";
 
-  const nameEl = document.createElement("span");
-  nameEl.className = "att-name";
-  appendBreakableFilename(nameEl, item.name);
+  let nameEl;
+  if (canPreview) {
+    nameEl = document.createElement("a");
+    nameEl.className = "att-name is-previewable";
+    nameEl.href = viewHref;
+    nameEl.target = "_blank";
+    nameEl.rel = "noopener noreferrer";
+    nameEl.title = `点击预览 ${displayName}`;
+    nameEl.addEventListener("click", (e) => {
+      if (e.ctrlKey || e.metaKey || e.shiftKey || e.button === 1) {
+        emitTrack("file_preview", { batch_id: batchId, filename: item.name, href: viewHref, mode: "native_tab" });
+        return;
+      }
+      e.preventDefault();
+      emitTrack("file_preview", { batch_id: batchId, filename: item.name, href: viewHref, mode: "in_page_reader" });
+      openPreview(item, { batchId, viewHref, dlHref, trigger: nameEl, onStatsRefresh: onRefreshStats });
+    });
+  } else {
+    nameEl = document.createElement("span");
+    nameEl.className = "att-name";
+    nameEl.title = displayName;
+  }
+  appendBreakableFilename(nameEl, displayName);
   body.appendChild(nameEl);
 
   const metaParts = [];
@@ -140,12 +169,7 @@ function buildDeliveryRow(item, batchId, batchMeta, onRefreshStats) {
   const actions = document.createElement("div");
   actions.className = "delivery-actions";
 
-  const encoded = encodePathSegments(item.path);
-  const q = spaceQuerySuffix();
-  const dlHref = `/u/files/${encoded}${q}`;
-  const viewHref = `/u/view/${encoded}${q}`;
-
-  if (item.preview || detectViewerKind(item.name, item.ext)) {
+  if (canPreview) {
     const pv = document.createElement("a");
     pv.className = "att-btn att-btn-preview";
     pv.href = viewHref;
@@ -190,7 +214,8 @@ function buildDeliveryRow(item, batchId, batchMeta, onRefreshStats) {
 
   const mailBtn = document.createElement("button");
   mailBtn.type = "button";
-  mailBtn.className = "att-btn att-btn-email";
+  mailBtn.className = "att-btn att-btn-email is-icon-only";
+  mailBtn.title = "用邮件发送";
   mailBtn.setAttribute("aria-label", `用邮件发送 ${item.name}`);
   mailBtn.append(
     makeInlineSvg([
@@ -199,6 +224,7 @@ function buildDeliveryRow(item, batchId, batchMeta, onRefreshStats) {
     ])
   );
   const mailTxt = document.createElement("span");
+  mailTxt.className = "att-btn-mobile-label";
   mailTxt.textContent = "邮件";
   mailBtn.append(mailTxt);
   mailBtn.addEventListener("click", () => {
@@ -212,7 +238,8 @@ function buildDeliveryRow(item, batchId, batchMeta, onRefreshStats) {
 
 function buildBatchCard(batch, filteredFiles, q, onRefreshStats, { forceOpen = false } = {}) {
   const details = document.createElement("details");
-  details.className = "batch-card";
+  const isLatest = batch.status === "latest";
+  details.className = isLatest ? "batch-card is-latest" : "batch-card";
   if (forceOpen || !!q) details.open = true;
 
   const summary = document.createElement("summary");
@@ -226,11 +253,25 @@ function buildBatchCard(batch, filteredFiles, q, onRefreshStats, { forceOpen = f
   const topLine = document.createElement("div");
   topLine.className = "batch-top-line";
 
+  if (isLatest) {
+    const latestPill = document.createElement("span");
+    latestPill.className = "batch-pill is-latest";
+    latestPill.textContent = "最新";
+    topLine.appendChild(latestPill);
+  }
+
   if (batch.date) {
     const dateEl = document.createElement("span");
     dateEl.className = "batch-date";
     dateEl.textContent = batch.date;
     topLine.appendChild(dateEl);
+  }
+
+  if (batch.lang_badge) {
+    const locPill = document.createElement("span");
+    locPill.className = "batch-pill is-locale";
+    locPill.textContent = batch.lang_badge;
+    topLine.appendChild(locPill);
   }
 
   const allBatchPaths = (batch.files || []).map((f) => f.path);
@@ -241,30 +282,8 @@ function buildBatchCard(batch, filteredFiles, q, onRefreshStats, { forceOpen = f
   batchSumNodes.set(batch.id, { el: sumPill, paths: allBatchPaths });
   topLine.appendChild(sumPill);
 
-  const titleEl = document.createElement("span");
-  titleEl.className = "batch-title";
-  titleEl.textContent = batch.title;
-
-  const sumEl = document.createElement("span");
-  sumEl.className = "batch-summary";
-  sumEl.textContent = batch.summary || `${filteredFiles.length} 个文件`;
-
-  headMain.append(topLine, titleEl, sumEl);
-
-  const headTools = document.createElement("div");
-  headTools.className = "batch-head-tools";
-
+  // Place "全选本组" on the left meta line away from the right collapse chevron to prevent mobile mis-taps.
   const selItems = filteredFiles.map((f) => toSelectionItem(f, batch));
-  const batchMailBtn = document.createElement("button");
-  batchMailBtn.type = "button";
-  batchMailBtn.className = "batch-select-btn batch-mail-btn";
-  batchMailBtn.textContent = "发本组邮件";
-  batchMailBtn.addEventListener("click", (e) => {
-    e.preventDefault();
-    e.stopPropagation();
-    openEmailComposer(selItems);
-  });
-
   const selectAllBtn = document.createElement("button");
   selectAllBtn.type = "button";
   selectAllBtn.className = "batch-select-btn";
@@ -278,10 +297,26 @@ function buildBatchCard(batch, filteredFiles, q, onRefreshStats, { forceOpen = f
     setItemsSelected(selItems, !currentlyAll);
   });
   batchSelectBtnRefs.push({ btn: selectAllBtn, selItems });
+  topLine.appendChild(selectAllBtn);
+
+  const titleEl = document.createElement("span");
+  titleEl.className = "batch-title";
+  titleEl.textContent = batch.title;
+
+  const summaryText = batch.summary || `${filteredFiles.length} 个文件`;
+  const sumEl = document.createElement("span");
+  sumEl.className = "batch-summary";
+  sumEl.title = summaryText;
+  sumEl.textContent = summaryText;
+
+  headMain.append(topLine, titleEl, sumEl);
+
+  const headTools = document.createElement("div");
+  headTools.className = "batch-head-tools";
 
   const chev = makeInlineSvg([{ d: "m4 6 4 4 4-4" }], "0 0 16 16", 16, 2);
   chev.classList.add("batch-chev");
-  headTools.append(batchMailBtn, selectAllBtn, chev);
+  headTools.append(chev);
 
   summary.append(headMain, headTools);
   details.appendChild(summary);
@@ -390,7 +425,7 @@ export function renderDeliveries({ onRefreshStats } = {}) {
   for (const batch of normalizedBatches) {
     const batchMatches = matchesSearch(q, batch.title, batch.date, batch.summary, batch.id);
     const files = (batch.files || []).filter(
-      (f) => batchMatches || matchesSearch(q, f.name, f.desc, f.ext)
+      (f) => batchMatches || matchesSearch(q, f.name, formatDisplayFilename(f.name), f.desc, f.ext)
     );
     if (!files.length) continue;
     filteredBatches.push({ batch, files });

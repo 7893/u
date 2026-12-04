@@ -3,6 +3,7 @@ import {
   appendBreakableFilename,
   fmt,
   fmtTime,
+  formatDisplayFilename,
   getSingaporeYearMonth,
   groupByMonth,
   makeInlineSvg,
@@ -39,7 +40,7 @@ function syncInboxSelections() {
   }
 }
 
-export function renderReceipts({ onRefreshStats, onRefreshAll } = {}) {
+export function renderReceipts({ onRefreshStats, onRefreshAll, autoOpen = false } = {}) {
   const root = $("receipt-root");
   if (!root) return;
   if (!selectionHooked) {
@@ -57,12 +58,11 @@ export function renderReceipts({ onRefreshStats, onRefreshAll } = {}) {
 
   const existingDetails = root.querySelector("details.receipt-drawer");
   const prevOpen = existingDetails ? existingDetails.open : null;
-  const pendingCnt = receipts.filter((r) => r.status === "pending").length;
-  const archivedCnt = receipts.length - pendingCnt;
 
   const details = document.createElement("details");
   details.className = "receipt-drawer";
-  details.open = prevOpen !== null ? prevOpen : pendingCnt > 0 || receipts.length <= 8;
+  // Keep collapsed on initial load so latest deliverables take the first screen; auto-open right after new upload.
+  details.open = autoOpen ? true : (prevOpen !== null ? prevOpen : false);
 
   const summary = document.createElement("summary");
   summary.className = "receipt-head";
@@ -79,6 +79,7 @@ export function renderReceipts({ onRefreshStats, onRefreshAll } = {}) {
   left.appendChild(badge);
 
   const label = document.createElement("span");
+  label.className = "receipt-count-text";
   label.textContent = appState.role === "admin" ? `共 ${receipts.length} 份（管理）` : `共 ${receipts.length} 份`;
   left.appendChild(label);
 
@@ -92,12 +93,10 @@ export function renderReceipts({ onRefreshStats, onRefreshAll } = {}) {
   }));
   inboxAllItems = inboxSelectItems;
 
-  const headRight = document.createElement("span");
-  headRight.className = "receipt-head-right";
-
+  // Place "全选已收" on the LEFT side cleanly away from the right collapse chevron to prevent mobile mis-taps.
   const pickAllBtn = document.createElement("button");
   pickAllBtn.type = "button";
-  pickAllBtn.className = "batch-select-btn";
+  pickAllBtn.className = "batch-select-btn receipt-select-all";
   const allPicked =
     inboxSelectItems.length > 0 && inboxSelectItems.every((it) => isInboxSelected(it));
   pickAllBtn.classList.toggle("is-all-picked", allPicked);
@@ -105,14 +104,19 @@ export function renderReceipts({ onRefreshStats, onRefreshAll } = {}) {
   pickAllBtn.addEventListener("click", (e) => {
     e.preventDefault();
     e.stopPropagation();
+    if (!details.open) details.open = true;
     const currentlyAll = inboxSelectItems.every((it) => isInboxSelected(it));
     setInboxItemsSelected(inboxSelectItems, !currentlyAll);
   });
   inboxAllBtnRef = pickAllBtn;
+  left.appendChild(pickAllBtn);
+
+  const headRight = document.createElement("span");
+  headRight.className = "receipt-head-right";
 
   const chev = makeInlineSvg([{ d: "m4 6 4 4 4-4" }], "0 0 16 16", 15, 2);
   chev.classList.add("receipt-chev");
-  headRight.append(pickAllBtn, chev);
+  headRight.append(chev);
   summary.append(left, headRight);
   details.appendChild(summary);
 
@@ -184,9 +188,34 @@ export function renderReceipts({ onRefreshStats, onRefreshAll } = {}) {
       check.addEventListener("change", () => toggleInboxSelection(selItem));
       inboxSelectionRefs.set(selectionKey(selItem), { li, checkbox: check, selItem });
 
-      const nameEl = document.createElement("span");
-      nameEl.className = "receipt-name";
-      appendBreakableFilename(nameEl, r.name);
+      const canPreview = !!detectViewerKind(r.name);
+      const displayName = formatDisplayFilename(r.name);
+      let nameEl;
+      if (canPreview) {
+        nameEl = document.createElement("a");
+        nameEl.className = "receipt-name is-previewable";
+        nameEl.href = viewHref;
+        nameEl.target = "_blank";
+        nameEl.rel = "noopener noreferrer";
+        nameEl.title = `点击预览 ${displayName}`;
+        nameEl.addEventListener("click", (e) => {
+          if (e.ctrlKey || e.metaKey || e.shiftKey || e.button === 1) {
+            emitTrack("file_preview", { batch_id: "inbox", filename: r.name, href: viewHref, mode: "native_tab" });
+            return;
+          }
+          e.preventDefault();
+          emitTrack("file_preview", { batch_id: "inbox", filename: r.name, href: viewHref, mode: "in_page_reader" });
+          openPreview(
+            { name: r.name, bytes: r.bytes || 0 },
+            { batchId: "inbox", viewHref, dlHref, trigger: nameEl, onStatsRefresh: onRefreshStats }
+          );
+        });
+      } else {
+        nameEl = document.createElement("span");
+        nameEl.className = "receipt-name";
+        nameEl.title = displayName;
+      }
+      appendBreakableFilename(nameEl, displayName);
       topRow.append(check, nameEl);
 
       const bottomRow = document.createElement("div");
@@ -246,14 +275,32 @@ export function renderReceipts({ onRefreshStats, onRefreshAll } = {}) {
       });
       acts.appendChild(mail);
 
-      // Friends NEVER get a delete/withdraw button; strictly admin-only.
+      // Friends NEVER get a delete/withdraw button; strictly admin-only with inline two-step confirm.
       if (appState.role === "admin") {
         const delBtn = document.createElement("button");
         delBtn.type = "button";
         delBtn.className = "receipt-btn is-danger";
         delBtn.textContent = "删除";
+        let armTimer = null;
+        const disarm = () => {
+          if (armTimer) {
+            clearTimeout(armTimer);
+            armTimer = null;
+          }
+          delBtn.dataset.armed = "";
+          delBtn.classList.remove("is-confirming");
+          delBtn.textContent = "删除";
+        };
         delBtn.addEventListener("click", async () => {
-          if (!window.confirm(`确认从服务器移除「${r.name}」？`)) return;
+          if (delBtn.dataset.armed !== "1") {
+            delBtn.dataset.armed = "1";
+            delBtn.classList.add("is-confirming");
+            delBtn.textContent = "确认删除";
+            if (armTimer) clearTimeout(armTimer);
+            armTimer = setTimeout(disarm, 4000);
+            return;
+          }
+          disarm();
           delBtn.disabled = true;
           try {
             await deleteAdminInboxFile(appState.activeSpace, r.stored_name);
