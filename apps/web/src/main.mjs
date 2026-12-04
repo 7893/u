@@ -27,59 +27,71 @@ import { flushPdfTelemetry, isPdfOpen, resumePdfTimer, setPdfStatsRefreshCallbac
 
 const PAGE_ENTER_TS = Date.now();
 const THEME_STORAGE_KEY = "u_theme_pref";
+const STYLE_STORAGE_KEY = "u_style_pref";
 const THEME_MODES = ["auto", "light", "dark"];
-const THEME_LABELS = { auto: "自动", light: "浅色", dark: "深色" };
+const STYLE_MODES = ["graphite", "paper"];
 
-function applyThemeMode(mode) {
-  const valid = THEME_MODES.includes(mode) ? mode : "auto";
+const CANVAS_HEX = {
+  graphite: { light: "#f7f7f8", dark: "#0c0d0e" },
+  paper: { light: "#f5f3ee", dark: "#121110" },
+};
+
+function syncAppearanceDom(styleMode, themeMode) {
+  const s = STYLE_MODES.includes(styleMode) ? styleMode : "graphite";
+  const t = THEME_MODES.includes(themeMode) ? themeMode : "auto";
   const root = document.documentElement;
-  if (valid === "auto") {
-    delete root.dataset.theme;
-  } else {
-    root.dataset.theme = valid;
+  if (s === "graphite") delete root.dataset.style;
+  else root.dataset.style = s;
+  if (t === "auto") delete root.dataset.theme;
+  else root.dataset.theme = t;
+
+  for (const btn of document.querySelectorAll("[data-set-style]")) {
+    btn.setAttribute("aria-pressed", btn.dataset.setStyle === s ? "true" : "false");
   }
-  const btn = $("btn-theme");
-  const lbl = $("theme-label");
-  if (lbl) lbl.textContent = THEME_LABELS[valid];
-  if (btn) {
-    btn.title = `当前外观：${THEME_LABELS[valid]}（点击切换）`;
-    const icoAuto = btn.querySelector(".ico-theme-auto");
-    const icoLight = btn.querySelector(".ico-theme-light");
-    const icoDark = btn.querySelector(".ico-theme-dark");
-    if (icoAuto) icoAuto.toggleAttribute("hidden", valid !== "auto");
-    if (icoLight) icoLight.toggleAttribute("hidden", valid !== "light");
-    if (icoDark) icoDark.toggleAttribute("hidden", valid !== "dark");
+  for (const btn of document.querySelectorAll("[data-set-theme]")) {
+    btn.setAttribute("aria-pressed", btn.dataset.setTheme === t ? "true" : "false");
   }
+
+  const palette = CANVAS_HEX[s] || CANVAS_HEX.graphite;
   const metaLight = $("meta-theme-light");
   const metaDark = $("meta-theme-dark");
   if (metaLight && metaDark) {
-    if (valid === "light") {
-      metaLight.content = "#edf0f4";
-      metaDark.content = "#edf0f4";
-    } else if (valid === "dark") {
-      metaLight.content = "#0b0f15";
-      metaDark.content = "#0b0f15";
+    if (t === "light") {
+      metaLight.content = palette.light;
+      metaDark.content = palette.light;
+    } else if (t === "dark") {
+      metaLight.content = palette.dark;
+      metaDark.content = palette.dark;
     } else {
-      metaLight.content = "#edf0f4";
-      metaDark.content = "#0b0f15";
+      metaLight.content = palette.light;
+      metaDark.content = palette.dark;
     }
   }
-  return valid;
+  return { styleMode: s, themeMode: t };
 }
 
 function initThemeControl() {
-  let current = "auto";
+  let styleMode = "graphite";
+  let themeMode = "auto";
   try {
-    current = localStorage.getItem(THEME_STORAGE_KEY) || "auto";
+    styleMode = localStorage.getItem(STYLE_STORAGE_KEY) || "graphite";
+    themeMode = localStorage.getItem(THEME_STORAGE_KEY) || "auto";
   } catch (_) {}
-  current = applyThemeMode(current);
-  const btn = $("btn-theme");
-  if (btn) {
+  ({ styleMode, themeMode } = syncAppearanceDom(styleMode, themeMode));
+
+  for (const btn of document.querySelectorAll("[data-set-style]")) {
     btn.addEventListener("click", () => {
-      const idx = THEME_MODES.indexOf(current);
-      current = applyThemeMode(THEME_MODES[(idx + 1) % THEME_MODES.length]);
+      ({ styleMode, themeMode } = syncAppearanceDom(btn.dataset.setStyle, themeMode));
       try {
-        localStorage.setItem(THEME_STORAGE_KEY, current);
+        localStorage.setItem(STYLE_STORAGE_KEY, styleMode);
+      } catch (_) {}
+    });
+  }
+  for (const btn of document.querySelectorAll("[data-set-theme]")) {
+    btn.addEventListener("click", () => {
+      ({ styleMode, themeMode } = syncAppearanceDom(styleMode, btn.dataset.setTheme));
+      try {
+        localStorage.setItem(THEME_STORAGE_KEY, themeMode);
       } catch (_) {}
     });
   }
@@ -344,7 +356,7 @@ async function boot() {
     if (logoutPending || btnUnlock.disabled) return;
     const pwd = pwdInput.value.trim();
     if (!pwd) {
-      showGateMessage("请输入访问口令");
+      showGateMessage("请输入口令");
       triggerShake();
       return;
     }
@@ -372,17 +384,17 @@ async function boot() {
         triggerShake();
       } else if (res.status === 401 || res.status === 403) {
         emitTrack("auth_fail", { attempt: authAttempts, input_len: pwd.length });
-        showGateMessage("口令不正确，请核对后重试");
+        showGateMessage("口令有误");
         triggerShake();
         pwdInput.select();
       } else {
-        showGateMessage("验证服务暂不可用，请稍后重试。");
+        showGateMessage("验证服务暂不可用，请稍后重试");
       }
     } catch (_) {
-      if (!logoutPending && attemptEpoch === appState.authEpoch) showGateMessage("网络连接异常，请稍后重试。");
+      if (!logoutPending && attemptEpoch === appState.authEpoch) showGateMessage("网络连接异常，请稍后重试");
     } finally {
       btnUnlock.disabled = logoutPending;
-      unlockLabel.textContent = "开启";
+      unlockLabel.textContent = "进入";
     }
   });
 

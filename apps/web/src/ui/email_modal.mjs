@@ -24,18 +24,12 @@ let lastExpiredCb = null;
 function setSourceBadge(source) {
   const pill = $("email-source-pill");
   if (!pill) return;
-  if (source === "qwen") {
-    pill.textContent = "千问整理";
-  } else if (source === "gemini") {
-    pill.textContent = "Gemini 整理";
-  } else if (source === "deepseek") {
-    pill.textContent = "DeepSeek 整理";
-  } else if (source === "cache") {
-    pill.textContent = "AI 缓存";
-  } else if (source === "loading") {
-    pill.textContent = "AI 整理中…";
+  if (source === "loading") {
+    pill.textContent = "生成中…";
+  } else if (source === "qwen" || source === "gemini" || source === "deepseek" || source === "cache") {
+    pill.textContent = "已生成";
   } else {
-    pill.textContent = "智能模板";
+    pill.textContent = "默认模板";
   }
 }
 

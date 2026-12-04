@@ -1,151 +1,234 @@
 :root {
   color-scheme: light dark;
-  /* Cool Platinum & Clinical Navy — Pharmaceutical Dossier Palette */
-  --canvas: #edf0f4;
-  --sheet: rgba(255, 255, 255, 0.94);
+  /* Style A (Default): Swiss Graphite — Quiet Neutral Light */
+  --canvas: #f7f7f8;
+  --sheet: #ffffff;
   --sheet-solid: #ffffff;
-  --tray-bg: #f6f8fb;
-  --stage-bg: #f4f6f9;
-  --stage-hover: #ffffff;
+  --tray-bg: #f3f4f6;
+  --stage-bg: #f6f7f8;
+  --stage-hover: #f9fafb;
   --row-bg: #ffffff;
-  --pill-bg: rgba(255, 255, 255, 0.88);
-  --ink: #0f172a;
-  --ink-2: #334155;
-  --muted: #64748b;
-  --line: rgba(15, 23, 42, 0.085);
-  --line-strong: rgba(15, 23, 42, 0.16);
-  --dash: rgba(30, 58, 95, 0.28);
+  --pill-bg: #ffffff;
+  --ink: #111315;
+  --ink-2: #3f444d;
+  --muted: #6b7280;
+  --line: #eceef1;
+  --line-strong: #dde0e5;
+  --dash: #c5cad2;
 
-  --azure: #1e3a5f;
-  --azure-hover: #284b78;
-  --azure-deep: #142844;
-  --azure-text: #1e3a5f;
+  --azure: #18181b;
+  --azure-hover: #2c2d31;
+  --azure-deep: #111214;
+  --azure-text: #18181b;
   --azure-fg: #ffffff;
-  --azure-tint: rgba(30, 58, 95, 0.085);
-  --azure-tint-strong: rgba(30, 58, 95, 0.15);
-  --azure-halo: rgba(30, 58, 95, 0.16);
+  --azure-tint: #f1f2f4;
+  --azure-tint-strong: #e4e6ea;
+  --azure-halo: rgba(24, 24, 27, 0.11);
 
-  --emerald: #0d9488;
-  --ok-bg: rgba(13, 148, 136, 0.1);
-  --ok-fg: #0f766e;
-  --warn-bg: rgba(180, 83, 9, 0.1);
-  --warn-fg: #b45309;
-  --err-bg: rgba(190, 18, 60, 0.09);
-  --err-fg: #be123c;
-  --pdf-bg: linear-gradient(145deg, #b91c1c 0%, #991b1b 100%);
-  --doc-bg: linear-gradient(145deg, #2563eb 0%, #1d4ed8 100%);
-  --xls-bg: linear-gradient(145deg, #059669 0%, #047857 100%);
-  --ppt-bg: linear-gradient(145deg, #d97706 0%, #b45309 100%);
-  --zip-bg: linear-gradient(145deg, #475569 0%, #334155 100%);
-  --med-bg: linear-gradient(145deg, #7c3aed 0%, #6d28d9 100%);
+  --emerald: #15803d;
+  --ok-bg: #eef7f1;
+  --ok-fg: #166534;
+  --warn-bg: #fef7e6;
+  --warn-fg: #9a5b13;
+  --err-bg: #fdf1f2;
+  --err-fg: #b42334;
 
-  --sheet-shadow:
-    0 18px 44px -16px rgba(15, 23, 42, 0.1),
-    0 2px 8px -2px rgba(15, 23, 42, 0.04),
-    inset 0 1px 0 rgba(255, 255, 255, 0.96);
-  --pill-shadow:
-    0 2px 10px -3px rgba(15, 23, 42, 0.06),
-    inset 0 1px 0 rgba(255, 255, 255, 0.9);
-  --btn-shadow:
-    0 6px 16px -4px rgba(30, 58, 95, 0.34),
-    inset 0 1px 0 rgba(255, 255, 255, 0.22);
+  /* Understated File Type Accents (Ink on Neutral Hairline Chip) */
+  --tag-pdf: #a62626;
+  --tag-doc: #2457a6;
+  --tag-xls: #1d6f42;
+  --tag-ppt: #a35214;
+  --tag-zip: #4b5563;
+  --tag-med: #6b3fa0;
+
+  --sheet-shadow: 0 1px 2px rgba(17, 19, 21, 0.04);
+  --pill-shadow: 0 1px 2px rgba(17, 19, 21, 0.04);
+  --btn-shadow: none;
+  --float-shadow: 0 12px 32px -8px rgba(17, 19, 21, 0.16), 0 2px 6px rgba(17, 19, 21, 0.06);
   --sans: "Inter", "Noto Sans SC UI", "Noto Sans SC Ext", "Noto Sans SC", -apple-system, BlinkMacSystemFont, "PingFang SC", "Noto Sans CJK SC", "Microsoft YaHei", sans-serif;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) {
-    color-scheme: dark;
-    --canvas: #0b0f15;
-    --sheet: rgba(17, 24, 35, 0.92);
-    --sheet-solid: #121a26;
-    --tray-bg: #0f1620;
-    --stage-bg: #151e2c;
-    --stage-hover: #1b2638;
-    --row-bg: #17202e;
-    --pill-bg: rgba(21, 30, 44, 0.88);
-    --ink: #e2e8f0;
-    --ink-2: #cbd5e1;
-    --muted: #8b9bb0;
-    --line: rgba(226, 232, 240, 0.085);
-    --line-strong: rgba(226, 232, 240, 0.16);
-    --dash: rgba(126, 168, 216, 0.32);
+/* Style B: Editorial Paper — Warm Archival Light */
+:root[data-style="paper"] {
+  --canvas: #f5f3ee;
+  --sheet: #fdfcfa;
+  --sheet-solid: #fdfcfa;
+  --tray-bg: #efece5;
+  --stage-bg: #f3f0e9;
+  --stage-hover: #f8f6f1;
+  --row-bg: #fdfcfa;
+  --pill-bg: #fdfcfa;
+  --ink: #1c1917;
+  --ink-2: #44403c;
+  --muted: #78716c;
+  --line: #e9e4db;
+  --line-strong: #d8d2c6;
+  --dash: #bfb7a8;
 
-    --azure: #2b5582;
-    --azure-hover: #36669a;
-    --azure-deep: #1d3c5e;
-    --azure-text: #93b9e2;
-    --azure-fg: #ffffff;
-    --azure-tint: rgba(126, 168, 216, 0.14);
-    --azure-tint-strong: rgba(126, 168, 216, 0.22);
-    --azure-halo: rgba(126, 168, 216, 0.26);
+  --azure: #292524;
+  --azure-hover: #3f3a37;
+  --azure-deep: #1c1917;
+  --azure-text: #292524;
+  --azure-fg: #faf9f6;
+  --azure-tint: #efece5;
+  --azure-tint-strong: #e3ded4;
+  --azure-halo: rgba(41, 37, 36, 0.12);
 
-    --emerald: #2dd4bf;
-    --ok-bg: rgba(45, 212, 191, 0.13);
-    --ok-fg: #5eead4;
-    --warn-bg: rgba(245, 158, 11, 0.14);
-    --warn-fg: #fbbf24;
-    --err-bg: rgba(244, 63, 94, 0.14);
-    --err-fg: #fda4af;
-
-    --sheet-shadow:
-      0 24px 56px -14px rgba(0, 0, 0, 0.65),
-      inset 0 1px 0 rgba(255, 255, 255, 0.06);
-    --pill-shadow:
-      0 4px 14px -4px rgba(0, 0, 0, 0.5),
-      inset 0 1px 0 rgba(255, 255, 255, 0.06);
-    --btn-shadow:
-      0 6px 18px -4px rgba(0, 0, 0, 0.5),
-      inset 0 1px 0 rgba(255, 255, 255, 0.14);
-  }
+  --ok-bg: #edf4ee;
+  --ok-fg: #1f5c35;
+  --warn-bg: #fbf3e2;
+  --warn-fg: #8c5312;
+  --err-bg: #faeeef;
+  --err-fg: #a62634;
 }
 
 :root[data-theme="light"] {
   color-scheme: light;
 }
 
+/* Graphite Dark (System Auto + Manual Dark) */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --canvas: #0c0d0e;
+    --sheet: #131416;
+    --sheet-solid: #131416;
+    --tray-bg: #1a1b1e;
+    --stage-bg: #17181b;
+    --stage-hover: #202226;
+    --row-bg: #17181b;
+    --pill-bg: #17181b;
+    --ink: #f0f1f3;
+    --ink-2: #c5c8ce;
+    --muted: #828894;
+    --line: rgba(255, 255, 255, 0.08);
+    --line-strong: rgba(255, 255, 255, 0.14);
+    --dash: rgba(255, 255, 255, 0.22);
+
+    --azure: #f0f1f3;
+    --azure-hover: #dcdfe4;
+    --azure-deep: #ffffff;
+    --azure-text: #e4e6ea;
+    --azure-fg: #111214;
+    --azure-tint: rgba(255, 255, 255, 0.07);
+    --azure-tint-strong: rgba(255, 255, 255, 0.13);
+    --azure-halo: rgba(255, 255, 255, 0.16);
+
+    --emerald: #4ade80;
+    --ok-bg: rgba(74, 222, 128, 0.12);
+    --ok-fg: #86efac;
+    --warn-bg: rgba(251, 191, 36, 0.13);
+    --warn-fg: #fcd34d;
+    --err-bg: rgba(248, 113, 113, 0.14);
+    --err-fg: #fca5a5;
+
+    --tag-pdf: #f08a8a;
+    --tag-doc: #8bb4f0;
+    --tag-xls: #74d39c;
+    --tag-ppt: #ebb06d;
+    --tag-zip: #a6adb8;
+    --tag-med: #bfa1eb;
+
+    --sheet-shadow: 0 1px 2px rgba(0, 0, 0, 0.35);
+    --pill-shadow: 0 1px 2px rgba(0, 0, 0, 0.35);
+    --float-shadow: 0 18px 42px -10px rgba(0, 0, 0, 0.65);
+  }
+
+  :root[data-style="paper"]:not([data-theme="light"]) {
+    --canvas: #121110;
+    --sheet: #191816;
+    --sheet-solid: #191816;
+    --tray-bg: #22201d;
+    --stage-bg: #1d1c19;
+    --stage-hover: #272521;
+    --row-bg: #1d1c19;
+    --pill-bg: #1d1c19;
+    --ink: #f2efe9;
+    --ink-2: #cbc5bc;
+    --muted: #8e877d;
+    --line: rgba(242, 239, 233, 0.085);
+    --line-strong: rgba(242, 239, 233, 0.15);
+    --dash: rgba(242, 239, 233, 0.24);
+
+    --azure: #f2efe9;
+    --azure-hover: #e1dcd2;
+    --azure-text: #eae5dc;
+    --azure-fg: #181715;
+    --azure-tint: rgba(242, 239, 233, 0.075);
+    --azure-tint-strong: rgba(242, 239, 233, 0.14);
+    --azure-halo: rgba(242, 239, 233, 0.16);
+  }
+}
+
 :root[data-theme="dark"] {
   color-scheme: dark;
-  --canvas: #0b0f15;
-  --sheet: rgba(17, 24, 35, 0.92);
-  --sheet-solid: #121a26;
-  --tray-bg: #0f1620;
-  --stage-bg: #151e2c;
-  --stage-hover: #1b2638;
-  --row-bg: #17202e;
-  --pill-bg: rgba(21, 30, 44, 0.88);
-  --ink: #e2e8f0;
-  --ink-2: #cbd5e1;
-  --muted: #8b9bb0;
-  --line: rgba(226, 232, 240, 0.085);
-  --line-strong: rgba(226, 232, 240, 0.16);
-  --dash: rgba(126, 168, 216, 0.32);
+  --canvas: #0c0d0e;
+  --sheet: #131416;
+  --sheet-solid: #131416;
+  --tray-bg: #1a1b1e;
+  --stage-bg: #17181b;
+  --stage-hover: #202226;
+  --row-bg: #17181b;
+  --pill-bg: #17181b;
+  --ink: #f0f1f3;
+  --ink-2: #c5c8ce;
+  --muted: #828894;
+  --line: rgba(255, 255, 255, 0.08);
+  --line-strong: rgba(255, 255, 255, 0.14);
+  --dash: rgba(255, 255, 255, 0.22);
 
-  --azure: #2b5582;
-  --azure-hover: #36669a;
-  --azure-deep: #1d3c5e;
-  --azure-text: #93b9e2;
-  --azure-fg: #ffffff;
-  --azure-tint: rgba(126, 168, 216, 0.14);
-  --azure-tint-strong: rgba(126, 168, 216, 0.22);
-  --azure-halo: rgba(126, 168, 216, 0.26);
+  --azure: #f0f1f3;
+  --azure-hover: #dcdfe4;
+  --azure-deep: #ffffff;
+  --azure-text: #e4e6ea;
+  --azure-fg: #111214;
+  --azure-tint: rgba(255, 255, 255, 0.07);
+  --azure-tint-strong: rgba(255, 255, 255, 0.13);
+  --azure-halo: rgba(255, 255, 255, 0.16);
 
-  --emerald: #2dd4bf;
-  --ok-bg: rgba(45, 212, 191, 0.13);
-  --ok-fg: #5eead4;
-  --warn-bg: rgba(245, 158, 11, 0.14);
-  --warn-fg: #fbbf24;
-  --err-bg: rgba(244, 63, 94, 0.14);
-  --err-fg: #fda4af;
+  --emerald: #4ade80;
+  --ok-bg: rgba(74, 222, 128, 0.12);
+  --ok-fg: #86efac;
+  --warn-bg: rgba(251, 191, 36, 0.13);
+  --warn-fg: #fcd34d;
+  --err-bg: rgba(248, 113, 113, 0.14);
+  --err-fg: #fca5a5;
 
-  --sheet-shadow:
-    0 24px 56px -14px rgba(0, 0, 0, 0.65),
-    inset 0 1px 0 rgba(255, 255, 255, 0.06);
-  --pill-shadow:
-    0 4px 14px -4px rgba(0, 0, 0, 0.5),
-    inset 0 1px 0 rgba(255, 255, 255, 0.06);
-  --btn-shadow:
-    0 6px 18px -4px rgba(0, 0, 0, 0.5),
-    inset 0 1px 0 rgba(255, 255, 255, 0.14);
+  --tag-pdf: #f08a8a;
+  --tag-doc: #8bb4f0;
+  --tag-xls: #74d39c;
+  --tag-ppt: #ebb06d;
+  --tag-zip: #a6adb8;
+  --tag-med: #bfa1eb;
+
+  --sheet-shadow: 0 1px 2px rgba(0, 0, 0, 0.35);
+  --pill-shadow: 0 1px 2px rgba(0, 0, 0, 0.35);
+  --float-shadow: 0 18px 42px -10px rgba(0, 0, 0, 0.65);
+}
+
+:root[data-style="paper"][data-theme="dark"] {
+  --canvas: #121110;
+  --sheet: #191816;
+  --sheet-solid: #191816;
+  --tray-bg: #22201d;
+  --stage-bg: #1d1c19;
+  --stage-hover: #272521;
+  --row-bg: #1d1c19;
+  --pill-bg: #1d1c19;
+  --ink: #f2efe9;
+  --ink-2: #cbc5bc;
+  --muted: #8e877d;
+  --line: rgba(242, 239, 233, 0.085);
+  --line-strong: rgba(242, 239, 233, 0.15);
+  --dash: rgba(242, 239, 233, 0.24);
+
+  --azure: #f2efe9;
+  --azure-hover: #e1dcd2;
+  --azure-text: #eae5dc;
+  --azure-fg: #181715;
+  --azure-tint: rgba(242, 239, 233, 0.075);
+  --azure-tint-strong: rgba(242, 239, 233, 0.14);
+  --azure-halo: rgba(242, 239, 233, 0.16);
 }
 
 *, *::before, *::after {
@@ -163,7 +246,7 @@ html, body {
   background: var(--canvas);
   color: var(--ink);
   font-family: var(--sans);
-  font-size: 14.5px;
+  font-size: 14px;
   line-height: 1.55;
   font-optical-sizing: auto;
   font-feature-settings: "cv02" 1, "cv03" 1, "cv04" 1, "cv11" 1;
@@ -192,32 +275,9 @@ input[type="checkbox"]:focus-visible,
   outline-offset: 2px;
 }
 
-/* Precision Calm Cold-Slate Backdrop */
+/* Flat Quiet Canvas (Zero Radial Glow) */
 .ambient {
-  position: fixed;
-  inset: 0;
-  z-index: 0;
-  pointer-events: none;
-  background:
-    radial-gradient(960px 540px at 20% 0%, rgba(30, 58, 95, 0.055), transparent 65%),
-    radial-gradient(820px 520px at 85% 6%, rgba(100, 116, 139, 0.065), transparent 65%),
-    linear-gradient(180deg, #eceff4 0%, #f2f5f8 52%, #f6f8fb 100%);
-}
-
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) .ambient {
-    background:
-      radial-gradient(960px 540px at 20% 0%, rgba(43, 85, 130, 0.14), transparent 65%),
-      radial-gradient(820px 520px at 85% 6%, rgba(148, 163, 184, 0.05), transparent 65%),
-      linear-gradient(180deg, #0a0e14 0%, #0e131c 60%, #0b0f15 100%);
-  }
-}
-
-:root[data-theme="dark"] .ambient {
-  background:
-    radial-gradient(960px 540px at 20% 0%, rgba(43, 85, 130, 0.14), transparent 65%),
-    radial-gradient(820px 520px at 85% 6%, rgba(148, 163, 184, 0.05), transparent 65%),
-    linear-gradient(180deg, #0a0e14 0%, #0e131c 60%, #0b0f15 100%);
+  display: none;
 }
 
 .viewport-shell {
@@ -228,25 +288,15 @@ input[type="checkbox"]:focus-visible,
   display: flex;
   flex-direction: column;
   align-items: center;
-  justify-content: center;
+  justify-content: space-between;
   padding:
-    max(16px, env(safe-area-inset-top))
+    max(20px, env(safe-area-inset-top))
     max(16px, env(safe-area-inset-right))
-    max(24px, env(safe-area-inset-bottom))
+    max(20px, env(safe-area-inset-bottom))
     max(16px, env(safe-area-inset-left));
 }
 
 .viewport-shell:has(#view-ws:not([hidden])) {
-  justify-content: flex-start;
-  padding-top: max(22px, env(safe-area-inset-top));
-  padding-bottom: max(40px, env(safe-area-inset-bottom));
-}
-
-.pulse-dot {
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: var(--emerald);
-  box-shadow: 0 0 0 3px var(--ok-bg);
-  flex-shrink: 0;
+  padding-top: max(20px, env(safe-area-inset-top));
+  padding-bottom: max(24px, env(safe-area-inset-bottom));
 }

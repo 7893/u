@@ -8,9 +8,9 @@
 <meta name="bingbot" content="noindex, nofollow, noarchive, nosnippet, noimageindex, max-snippet:0, max-image-preview:none">
 <meta name="baiduspider" content="noindex, nofollow, noarchive, nosnippet">
 <meta name="tdm-reservation" content="1">
-<meta id="meta-theme-light" name="theme-color" content="#edf0f4" media="(prefers-color-scheme: light)">
-<meta id="meta-theme-dark" name="theme-color" content="#0b0f15" media="(prefers-color-scheme: dark)">
-<title>共享空间</title>
+<meta id="meta-theme-light" name="theme-color" content="#f7f7f8" media="(prefers-color-scheme: light)">
+<meta id="meta-theme-dark" name="theme-color" content="#0c0d0e" media="(prefers-color-scheme: dark)">
+<title>文件空间</title>
 <link rel="icon" href="data:,">
 <!-- U_FONT_PRELOAD -->
 <link rel="stylesheet" href="/u/app.css">
@@ -22,63 +22,40 @@
 <div id="drag-veil" class="drag-veil" hidden aria-hidden="true">
   <div class="drag-veil-box">
     <div class="drag-veil-icon">
-      <svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-        <path d="M12 17V3"/>
-        <path d="m6 9 6-6 6 6"/>
-        <path d="M19 21H5"/>
+      <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M12 17V4"/>
+        <path d="m7 9 5-5 5 5"/>
+        <path d="M19 20H5"/>
       </svg>
     </div>
-    <p class="drag-veil-title">松开即可加入上传队列</p>
+    <p class="drag-veil-title">松开上传文件</p>
     <p class="drag-veil-sub">支持同时拖入多个文件</p>
   </div>
 </div>
 
 <div class="viewport-shell">
   <!-- ==========================================
-       SCREEN 1: SCULPTURAL PASSKEY PORTAL
+       SCREEN 1: MINIMALIST PASSKEY GATE
        ========================================== -->
   <section id="view-gate" class="portal" aria-labelledby="gate-heading" hidden>
-    <div class="portal-pill">
-      <span class="pulse-dot" aria-hidden="true"></span>
-      <span>私密共享空间</span>
-    </div>
-
-    <div class="portal-emblem" aria-hidden="true">
-      <svg viewBox="0 0 32 32" width="30" height="30" fill="none">
-        <path d="M16 3.5 6 7.8v7.6c0 6.5 4.3 12.4 10 14.1 5.7-1.7 10-7.6 10-14.1V7.8L16 3.5Z" fill="currentColor" fill-opacity="0.12" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/>
-        <circle cx="16" cy="14.5" r="2.3" stroke="currentColor" stroke-width="1.8"/>
-        <path d="M16 16.8v3.7" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
-      </svg>
-    </div>
-
-    <h1 id="gate-heading" class="portal-title">输入口令开启</h1>
-    <p class="portal-sub">凭口令浏览共享内容，或向空间上传文件</p>
+    <h1 id="gate-heading" class="portal-title">文件空间</h1>
 
     <form id="gate-form" class="capsule-form" autocomplete="off">
       <div id="capsule-bar" class="capsule-bar">
-        <span class="capsule-icon" aria-hidden="true">
-          <svg viewBox="0 0 20 20" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
-            <rect x="3.5" y="9" width="13" height="8.5" rx="2.5"/>
-            <path d="M6.5 9V6.2a3.5 3.5 0 0 1 7 0V9"/>
-          </svg>
-        </span>
-        <input id="pwd-input" class="capsule-input" type="password" placeholder="输入访问口令…" aria-label="访问口令" required>
+        <input id="pwd-input" class="capsule-input" type="password" placeholder="输入口令" aria-label="访问口令" required>
         <button id="btn-pwd-toggle" class="capsule-eye" type="button" title="显示或隐藏口令" aria-label="显示口令" aria-pressed="false">
-          <svg class="ico-eye-show" viewBox="0 0 20 20" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <svg class="ico-eye-show" viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <path d="M2 10s3-5.2 8-5.2S18 10 18 10s-3 5.2-8 5.2S2 10 2 10Z"/>
             <circle cx="10" cy="10" r="2.3"/>
           </svg>
-          <svg class="ico-eye-hide" viewBox="0 0 20 20" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" hidden>
+          <svg class="ico-eye-hide" viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" hidden>
             <path d="M3 3l14 14"/>
             <path d="M8.6 5.1A8.8 8.8 0 0 1 10 4.8c5 0 8 5.2 8 5.2a13.7 13.7 0 0 1-2.5 3.1"/>
             <path d="M12.2 14.8A8.3 8.3 0 0 1 10 15.2c-5 0-8-5.2-8-5.2a14 14 0 0 1 3.3-3.7"/>
           </svg>
         </button>
         <button id="btn-unlock" class="capsule-submit" type="submit">
-          <span id="unlock-label">开启</span>
-          <svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <path d="M3.5 8h9M8.5 4l4 4-4 4"/>
-          </svg>
+          <span id="unlock-label">进入</span>
         </button>
       </div>
       <p id="gate-err" class="portal-err" role="alert" hidden></p>
@@ -93,89 +70,45 @@
     <!-- Top Dock -->
     <header class="dock">
       <div class="dock-left">
-        <div class="dock-status">
-          <span class="pulse-dot" aria-hidden="true"></span>
-          <span id="dock-brand" class="dock-brand">共享空间</span>
-        </div>
+        <span id="dock-brand" class="dock-brand">文件空间</span>
         <span id="dock-metrics" class="dock-metrics" hidden></span>
       </div>
 
       <div class="dock-right">
         <div id="admin-space-wrap" class="admin-space-wrap" hidden>
-          <span class="admin-badge">管理员</span>
-          <select id="admin-space-select" class="admin-space-select" aria-label="切换好友空间"></select>
+          <span class="admin-badge">管理</span>
+          <select id="admin-space-select" class="admin-space-select" aria-label="切换空间"></select>
         </div>
 
-        <button id="btn-theme" class="dock-theme" type="button" title="切换外观主题（自动 / 浅色 / 深色）" aria-label="切换外观主题">
-          <svg class="ico-theme-auto" viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <circle cx="8" cy="8" r="5.5"/>
-            <path d="M8 2.5v11A5.5 5.5 0 0 0 8 2.5Z" fill="currentColor" fill-opacity="0.28"/>
-          </svg>
-          <svg class="ico-theme-light" viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" hidden>
-            <circle cx="8" cy="8" r="3"/>
-            <path d="M8 1.5v1.6M8 12.9v1.6M1.5 8h1.6M12.9 8h1.6M3.4 3.4l1.1 1.1M11.5 11.5l1.1 1.1M12.6 3.4l-1.1 1.1M4.5 11.5l-1.1 1.1"/>
-          </svg>
-          <svg class="ico-theme-dark" viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" hidden>
-            <path d="M13.5 9.8A5.5 5.5 0 1 1 6.2 2.5a4.4 4.4 0 0 0 7.3 7.3Z"/>
-          </svg>
-          <span id="theme-label" class="dock-theme-label">自动</span>
-        </button>
-
-        <button id="btn-lock" class="dock-lock" type="button">
-          <svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <rect x="3" y="7.2" width="10" height="6.8" rx="2"/>
-            <path d="M5.5 7.2V5a2.5 2.5 0 0 1 5 0v2.2"/>
-          </svg>
-          <span>锁定退出</span>
-        </button>
+        <button id="btn-lock" class="dock-lock" type="button">退出</button>
       </div>
     </header>
 
-    <!-- Unified Single-Column Dossier Sheet -->
+    <!-- Clean Single-Column Sheet -->
     <main class="studio-sheet">
-      <section class="upload-zone" aria-label="文件上传与已收文件">
+      <section class="upload-zone" aria-label="上传与已收文件">
         <input id="file-picker" type="file" multiple hidden>
 
-        <!-- State A: Compact Single-Row Drop Stage (Desktop) / Stacked (Mobile) -->
+        <!-- State A: Quiet Single-Row Upload Bar -->
         <div id="drop-empty" class="drop-empty" role="button" tabindex="0" aria-label="选择或拖入文件上传">
           <div class="drop-empty-lead">
-            <div class="fan-illustration" aria-hidden="true">
-              <div class="fan-card fan-left">
-                <svg viewBox="0 0 20 20" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
-                  <rect x="2.5" y="3.5" width="15" height="13" rx="2.5"/>
-                  <circle cx="7" cy="8" r="1.3"/>
-                  <path d="m17.5 13-4-4-6.5 6.5"/>
-                </svg>
-              </div>
-              <div class="fan-card fan-right">
-                <svg viewBox="0 0 20 20" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
-                  <path d="M11.5 2.5H5.5a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2h9a2 2 0 0 0 2-2v-8l-5-5Z"/>
-                  <path d="M11.5 2.5v5h5"/>
-                </svg>
-              </div>
-              <div class="fan-card fan-center">
-                <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-                  <path d="M12 16V5"/>
-                  <path d="m7.5 9.5 4.5-4.5 4.5 4.5"/>
-                  <path d="M6 19h12"/>
-                </svg>
-              </div>
-            </div>
+            <span class="upload-ico" aria-hidden="true">
+              <svg viewBox="0 0 20 20" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M10 13.5V4"/>
+                <path d="m6.5 7.5 3.5-3.5 3.5 3.5"/>
+                <path d="M4 15.5h12"/>
+              </svg>
+            </span>
             <div class="empty-copy">
-              <h2 class="empty-title">
-                <span class="desktop-only">拖拽文件至此上传，或点击添加</span>
-                <span class="mobile-only">轻触选择需要上传的文件</span>
-              </h2>
-              <p class="empty-sub">支持多选任意格式文件</p>
+              <h2 class="empty-title">上传文件</h2>
+              <p class="empty-sub">
+                <span class="desktop-only">拖入文件至此，或点击右侧选择</span>
+                <span class="mobile-only">点击选择文件，支持多选</span>
+              </p>
             </div>
           </div>
 
-          <span class="empty-cta">
-            <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" aria-hidden="true">
-              <path d="M8 3v10M3 8h10"/>
-            </svg>
-            <span>选择文件</span>
-          </span>
+          <span class="empty-cta">选择文件</span>
         </div>
 
         <!-- State B: Active Multi-File Queue -->
@@ -186,12 +119,7 @@
               <span id="queue-meta" class="queue-meta">0 B</span>
             </div>
             <div class="queue-tools">
-              <button id="btn-add-more" class="tool-pill" type="button">
-                <svg viewBox="0 0 14 14" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
-                  <path d="M7 2v10M2 7h10"/>
-                </svg>
-                <span>继续添加</span>
-              </button>
+              <button id="btn-add-more" class="tool-pill" type="button">继续添加</button>
               <button id="btn-clear" class="tool-ghost" type="button">清空</button>
             </div>
           </div>
@@ -214,21 +142,19 @@
       <section class="library-section" aria-label="共享文件库">
         <div class="library-head">
           <h2 class="pane-title">共享文件库</h2>
-          <span id="library-sub" class="pane-sub">按日期月份降序归档</span>
-        </div>
-
-        <div id="tray-toolbar" class="tray-toolbar">
-          <div class="tray-search-wrap">
-            <svg class="tray-search-ico" viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <circle cx="7.2" cy="7.2" r="4.6"/>
-              <path d="m10.7 10.7 3 3"/>
-            </svg>
-            <input id="delivery-search" class="tray-search" type="search" placeholder="搜索文件名、分组、日期或说明…" aria-label="筛选共享文件" autocomplete="off">
+          <div id="tray-toolbar" class="tray-toolbar">
+            <div class="tray-search-wrap">
+              <svg class="tray-search-ico" viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <circle cx="7.2" cy="7.2" r="4.6"/>
+                <path d="m10.7 10.7 3 3"/>
+              </svg>
+              <input id="delivery-search" class="tray-search" type="search" placeholder="搜索文件" aria-label="搜索文件" autocomplete="off">
+            </div>
           </div>
         </div>
 
         <div id="delivery-root" class="delivery-root" aria-live="polite">
-          <p class="delivery-state">解锁后加载共享内容…</p>
+          <p class="delivery-state">加载中…</p>
         </div>
       </section>
     </main>
@@ -240,66 +166,82 @@
         <span id="selection-bytes" class="selection-bytes">勾选可批量处理</span>
       </div>
       <div class="selection-actions">
-        <button id="selection-clear" class="tool-ghost" type="button" disabled>取消选择</button>
-        <button id="selection-delete" class="tool-danger" type="button" hidden disabled>批量删除</button>
-        <button id="selection-download" class="tool-pill" type="button" disabled>批量下载</button>
+        <button id="selection-clear" class="tool-ghost" type="button" disabled>取消</button>
+        <button id="selection-delete" class="tool-danger" type="button" hidden disabled>删除</button>
+        <button id="selection-download" class="tool-pill" type="button" disabled>下载</button>
         <button id="selection-email" class="selection-btn-primary" type="button" disabled>
-          <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <rect x="1.8" y="3.2" width="12.4" height="9.6" rx="1.6"/>
-            <path d="m2.5 4.2 5.5 4.1 5.5-4.1"/>
-          </svg>
-          <span>邮件发送</span>
+          <span>发送邮件</span>
         </button>
       </div>
     </div>
   </div>
+
+  <!-- Quiet Bottom Page Footer: Style & Appearance Switchers -->
+  <footer class="site-footer" aria-label="外观设置">
+    <div class="footer-group" role="group" aria-label="风格切换">
+      <span class="footer-label">风格</span>
+      <div class="footer-seg">
+        <button class="footer-seg-btn" type="button" data-set-style="graphite" aria-pressed="true">石墨</button>
+        <button class="footer-seg-btn" type="button" data-set-style="paper" aria-pressed="false">纸张</button>
+      </div>
+    </div>
+    <span class="footer-dot" aria-hidden="true">·</span>
+    <div class="footer-group" role="group" aria-label="明暗切换">
+      <span class="footer-label">外观</span>
+      <div class="footer-seg">
+        <button class="footer-seg-btn" type="button" data-set-theme="auto" aria-pressed="true">自动</button>
+        <button class="footer-seg-btn" type="button" data-set-theme="light" aria-pressed="false">浅色</button>
+        <button class="footer-seg-btn" type="button" data-set-theme="dark" aria-pressed="false">深色</button>
+      </div>
+    </div>
+  </footer>
 </div>
 
-<!-- AI Email Composer Overlay (Zero Page Resize) -->
+<!-- Email Composer Overlay -->
 <div id="email-modal" class="pdf-modal" role="dialog" aria-modal="true" aria-labelledby="email-modal-title" hidden>
   <div class="pdf-dialog email-dialog">
     <header class="pdf-bar">
       <div class="pdf-bar-left">
-        <span id="email-modal-title" class="pdf-title">AI 邮件整理</span>
+        <span id="email-modal-title" class="pdf-title">发送邮件</span>
         <span id="email-source-pill" class="batch-pill is-source">准备中</span>
       </div>
       <div class="pdf-bar-tools">
-        <button id="email-regenerate" class="pdf-tool-pill" type="button" title="调用 AI 重新整理标题与正文">AI 重新整理</button>
+        <button id="email-regenerate" class="pdf-tool-pill" type="button" title="重新生成标题与正文">重新生成</button>
         <button id="email-close" class="pdf-tool-btn is-close" type="button" title="关闭 (Esc)" aria-label="关闭邮件弹窗">✕</button>
       </div>
     </header>
 
     <div class="email-body">
       <div id="email-chips" class="email-chips" aria-label="已选附件列表"></div>
-      <div id="email-status-bar" class="email-status-bar">正在准备文件并生成邮件文案…</div>
+      <div id="email-status-bar" class="email-status-bar">正在准备…</div>
 
       <div class="email-field">
         <label class="email-label" for="email-to">
-          <span>收件人邮箱（选填，也可直接在邮件客户端选择）</span>
+          <span>收件人（选填）</span>
         </label>
-        <input id="email-to" class="email-input" type="text" placeholder="例如 partner@company.com" autocomplete="off">
+        <input id="email-to" class="email-input" type="text" placeholder="name@company.com" autocomplete="off">
       </div>
 
       <div class="email-field">
         <label class="email-label" for="email-subject">
-          <span>邮件标题（已整理优化）</span>
+          <span>主题</span>
         </label>
-        <input id="email-subject" class="email-input" type="text" placeholder="正在整理标题…" autocomplete="off">
+        <input id="email-subject" class="email-input" type="text" placeholder="邮件主题" autocomplete="off">
       </div>
 
       <div class="email-field">
         <label class="email-label" for="email-content">
-          <span>邮件正文（可按需修改或复制）</span>
+          <span>正文</span>
         </label>
-        <textarea id="email-content" class="email-textarea" placeholder="正在生成邮件正文…"></textarea>
+        <textarea id="email-content" class="email-textarea" placeholder="邮件正文"></textarea>
       </div>
     </div>
 
     <footer class="email-footer">
       <div class="email-footer-secondary">
         <button id="email-copy-btn" class="pdf-tool-pill" type="button">复制文案</button>
-        <button id="email-mailto-btn" class="pdf-tool-pill" type="button" title="调起默认邮箱填入标题正文">默认邮箱</button>
-        <button id="email-eml-btn" class="pdf-tool-pill" type="button" hidden>下载 .eml 草稿</button>
+        <button id="email-mailto-btn" class="pdf-tool-pill" type="button" title="调起默认邮箱">默认邮箱</button>
+        <button id="email-eml-btn" class="pdf-tool-pill" type="button" hidden>下载 .eml</button>
       </div>
       <div class="email-footer-primary">
         <button id="email-primary-btn" class="selection-btn-primary" type="button">准备中…</button>
@@ -331,7 +273,7 @@
         <button id="pdf-next" class="pdf-tool-btn" type="button" title="下一页 (→)" aria-label="下一页">›</button>
         <span class="pdf-bar-sep" aria-hidden="true"></span>
         <button id="pdf-zoom-out" class="pdf-tool-btn" type="button" title="缩小 (-)" aria-label="缩小">−</button>
-        <button id="pdf-zoom-ind" class="pdf-zoom-ind" type="button" title="点击复位 100% 适配宽度" aria-label="复位缩放">100%</button>
+        <button id="pdf-zoom-ind" class="pdf-zoom-ind" type="button" title="点击复位 100%" aria-label="复位缩放">100%</button>
         <button id="pdf-zoom-in" class="pdf-tool-btn" type="button" title="放大 (+)" aria-label="放大">+</button>
         <span class="pdf-bar-sep" aria-hidden="true"></span>
         <button id="pdf-find-toggle" class="pdf-tool-btn" type="button" title="文档内搜索 (Ctrl+F)" aria-label="文档内搜索">
@@ -356,7 +298,7 @@
         <circle cx="7" cy="7" r="4.5"/>
         <path d="m10.5 10.5 3 3"/>
       </svg>
-      <input id="pdf-find-input" class="pdf-find-input" type="search" placeholder="在当前文档中搜索文字…" aria-label="搜索文档内容" autocomplete="off">
+      <input id="pdf-find-input" class="pdf-find-input" type="search" placeholder="搜索文档内容…" aria-label="搜索文档内容" autocomplete="off">
       <span id="pdf-find-count" class="pdf-find-count"></span>
       <button id="pdf-find-prev" class="pdf-tool-btn" type="button" title="上一个 (Shift+Enter)" aria-label="上一个匹配">↑</button>
       <button id="pdf-find-next" class="pdf-tool-btn" type="button" title="下一个 (Enter)" aria-label="下一个匹配">↓</button>
@@ -380,7 +322,7 @@
   </div>
 </div>
 
-<!-- Multi-Format In-Page Viewer Modal (Image / Text & Markdown / Audio & Video) -->
+<!-- Multi-Format In-Page Viewer Modal -->
 <div id="media-modal" class="pdf-modal media-modal" role="dialog" aria-modal="true" aria-labelledby="media-title" hidden>
   <div class="pdf-dialog media-dialog">
     <header class="pdf-bar">

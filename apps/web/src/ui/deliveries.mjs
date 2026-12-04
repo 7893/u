@@ -373,14 +373,11 @@ function updateWorkspaceMetrics(normalizedBatches) {
   const totalFiles = batches.reduce((acc, b) => acc + (b.files ? b.files.length : 0), 0);
   const inboxCnt = (appState.inboxReceipts || []).length;
   if (dockMetrics) {
-    dockMetrics.textContent = `${batches.length} 组共享 · ${totalFiles} 份文件 · ${inboxCnt} 份已收`;
+    dockMetrics.textContent = `${batches.length} 组 · ${totalFiles} 份文件 · ${inboxCnt} 份已收`;
     dockMetrics.hidden = false;
   }
   if (libSub) {
-    const months = groupByMonth(batches, (b) => b.date);
-    libSub.textContent = months.length
-      ? `按日期月份降序归档（共 ${months.length} 个月份）`
-      : "按日期月份降序归档";
+    libSub.textContent = "";
   }
 }
 

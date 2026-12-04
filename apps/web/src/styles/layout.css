@@ -1,10 +1,10 @@
 /* =========================================================
-   SCREEN 1: ARCHITECTURAL PASSKEY PORTAL
+   SCREEN 1: MINIMALIST PASSKEY GATE (ZERO DECORATION)
    ========================================================= */
 @keyframes view-enter {
   from {
     opacity: 0;
-    transform: translateY(6px);
+    transform: translateY(4px);
   }
   to {
     opacity: 1;
@@ -13,111 +13,63 @@
 }
 
 .portal {
-  width: min(100%, 450px);
+  margin: auto 0;
+  width: min(100%, 360px);
   display: flex;
   flex-direction: column;
-  align-items: center;
-  text-align: center;
-  padding: 32px 26px 28px;
-  border-radius: 20px;
+  align-items: stretch;
+  text-align: left;
+  padding: 28px 24px 26px;
+  border-radius: 12px;
   background: var(--sheet);
-  backdrop-filter: blur(22px) saturate(150%);
-  -webkit-backdrop-filter: blur(22px) saturate(150%);
   border: 1px solid var(--line-strong);
   box-shadow: var(--sheet-shadow);
-  animation: view-enter 0.22s cubic-bezier(0.22, 1, 0.36, 1);
-}
-
-.portal-pill {
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  padding: 5px 13px;
-  border-radius: 999px;
-  background: var(--tray-bg);
-  border: 1px solid var(--line);
-  font-size: 12px;
-  font-weight: 550;
-  letter-spacing: 0.02em;
-  color: var(--ink-2);
-  margin-bottom: 22px;
-}
-
-.portal-emblem {
-  width: 60px;
-  height: 60px;
-  border-radius: 16px;
-  background: var(--tray-bg);
-  border: 1px solid var(--line-strong);
-  color: var(--azure-text);
-  display: grid;
-  place-items: center;
-  margin-bottom: 18px;
+  animation: view-enter 0.18s ease-out;
 }
 
 .portal-title {
-  margin: 0;
-  font-size: 25px;
-  font-weight: 650;
-  letter-spacing: -0.025em;
-  line-height: 1.24;
+  margin: 0 0 18px;
+  font-size: 18px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  line-height: 1.3;
   color: var(--ink);
-}
-
-.portal-sub {
-  margin: 8px 0 24px;
-  font-size: 13.5px;
-  font-weight: 400;
-  line-height: 1.55;
-  color: var(--muted);
-  max-width: 330px;
 }
 
 .capsule-form {
   width: 100%;
   display: flex;
   flex-direction: column;
-  align-items: center;
-  gap: 12px;
+  align-items: stretch;
+  gap: 10px;
 }
 
 .capsule-bar {
   width: 100%;
-  height: 54px;
-  padding: 5px 5px 5px 16px;
-  border-radius: 12px;
+  height: 44px;
+  padding: 4px 4px 4px 12px;
+  border-radius: 8px;
   background: var(--row-bg);
   border: 1px solid var(--line-strong);
   display: flex;
   align-items: center;
-  gap: 10px;
-  transition: border-color 0.18s ease, box-shadow 0.18s ease;
+  gap: 4px;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
 }
 
 .capsule-bar:focus-within {
   border-color: var(--azure);
-  box-shadow: 0 0 0 3.5px var(--azure-halo);
+  box-shadow: 0 0 0 3px var(--azure-halo);
 }
 
 @keyframes capsule-shake {
   0%, 100% { transform: translateX(0); }
-  20%, 60% { transform: translateX(-6px); }
-  40%, 80% { transform: translateX(6px); }
+  20%, 60% { transform: translateX(-5px); }
+  40%, 80% { transform: translateX(5px); }
 }
 
 .capsule-bar.is-shake {
-  animation: capsule-shake 0.34s ease;
-}
-
-.capsule-icon {
-  color: var(--muted);
-  display: grid;
-  place-items: center;
-  flex-shrink: 0;
-}
-
-.capsule-bar:focus-within .capsule-icon {
-  color: var(--azure-text);
+  animation: capsule-shake 0.3s ease;
 }
 
 .capsule-input {
@@ -127,24 +79,24 @@
   border: 0;
   background: transparent;
   color: var(--ink);
-  font-size: 16px;
-  letter-spacing: 0.1em;
+  font-size: 14.5px;
+  letter-spacing: 0.06em;
   outline: none;
 }
 
 .capsule-input::placeholder {
   letter-spacing: normal;
   color: var(--muted);
-  font-size: 14px;
+  font-size: 13.5px;
 }
 
 .capsule-eye {
   appearance: none;
   flex-shrink: 0;
-  width: 34px;
-  height: 34px;
+  width: 32px;
+  height: 32px;
   border: 0;
-  border-radius: 8px;
+  border-radius: 6px;
   background: transparent;
   color: var(--muted);
   display: grid;
@@ -159,61 +111,55 @@
 }
 
 .capsule-eye[aria-pressed="true"] {
-  color: var(--azure-text);
+  color: var(--ink);
 }
 
 .capsule-submit {
   appearance: none;
   flex-shrink: 0;
-  height: 42px;
-  padding: 0 18px;
+  height: 34px;
+  padding: 0 16px;
   border: 0;
-  border-radius: 9px;
+  border-radius: 6px;
   background: var(--azure);
   color: var(--azure-fg);
-  font-size: 14px;
+  font-size: 13.5px;
   font-weight: 550;
-  box-shadow: var(--btn-shadow);
   display: inline-flex;
   align-items: center;
-  gap: 5px;
+  justify-content: center;
   cursor: pointer;
-  transition: background-color 0.16s ease, transform 0.1s ease, opacity 0.16s ease;
+  transition: background-color 0.14s ease, opacity 0.14s ease;
 }
 
 .capsule-submit:hover {
   background: var(--azure-hover);
 }
 
-.capsule-submit:active {
-  transform: scale(0.98);
-}
-
 .capsule-submit:disabled {
-  opacity: 0.6;
+  opacity: 0.55;
   cursor: default;
 }
 
 .portal-err {
   margin: 0;
-  padding: 7px 14px;
-  border-radius: 8px;
-  background: var(--err-bg);
+  padding: 2px 2px 0;
   color: var(--err-fg);
   font-size: 12.5px;
-  font-weight: 600;
+  font-weight: 500;
 }
 
 /* =========================================================
-   SCREEN 2: SINGLE-COLUMN WORKSPACE
+   SCREEN 2: SINGLE-COLUMN EDITORIAL WORKSPACE
    ========================================================= */
 .studio-wrap {
-  width: min(100%, 980px);
+  width: min(100%, 960px);
+  flex: 1 0 auto;
   display: flex;
   flex-direction: column;
-  gap: 14px;
-  padding-bottom: 56px;
-  animation: view-enter 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+  gap: 12px;
+  padding-bottom: 40px;
+  animation: view-enter 0.18s ease-out;
 }
 
 .dock {
@@ -221,29 +167,20 @@
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 10px 14px;
-  padding: 6px 4px;
-  border: 0;
-  background: transparent;
-  box-shadow: none;
+  gap: 8px 14px;
+  padding: 4px 2px;
 }
 
 .dock-left {
   display: flex;
-  align-items: center;
+  align-items: baseline;
   flex-wrap: wrap;
   gap: 10px;
   min-width: 0;
 }
 
-.dock-status {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-}
-
 .dock-brand {
-  font-size: 16px;
+  font-size: 15.5px;
   font-weight: 650;
   letter-spacing: -0.02em;
   color: var(--ink);
@@ -253,17 +190,9 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  padding: 0;
-  border: 0;
-  background: transparent;
   font-size: 12.5px;
   color: var(--muted);
   font-variant-numeric: tabular-nums;
-}
-
-.dock-metrics::before {
-  content: "·";
-  margin-right: 2px;
 }
 
 .dock-right {
@@ -273,54 +202,27 @@
   gap: 8px;
 }
 
-.dock-lock,
-.dock-theme {
+.dock-lock {
   appearance: none;
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  height: 32px;
+  height: 30px;
   padding: 0 11px;
-  border-radius: 8px;
-  border: 0;
+  border-radius: 7px;
+  border: 1px solid var(--line-strong);
   background: var(--sheet);
   color: var(--ink-2);
   font-size: 12.5px;
-  font-weight: 550;
+  font-weight: 500;
   white-space: nowrap;
   flex-shrink: 0;
-  box-shadow: var(--pill-shadow);
   cursor: pointer;
-  transition: background-color 0.15s ease, color 0.15s ease, transform 0.1s ease;
+  transition: background-color 0.14s ease, color 0.14s ease, border-color 0.14s ease;
 }
 
-.dock-lock:hover,
-.dock-theme:hover {
-  background: var(--row-bg);
-  color: var(--azure-text);
-}
-
-.dock-lock:active,
-.dock-theme:active {
-  transform: scale(0.98);
-}
-
-@media (max-width: 520px) {
-  .dock-right {
-    width: 100%;
-    justify-content: space-between;
-  }
-  .dock-theme-label {
-    display: none;
-  }
-  .dock-theme {
-    padding: 0 9px;
-  }
-  .admin-space-select {
-    max-width: 148px;
-    overflow: hidden;
-    text-overflow: ellipsis;
-  }
+.dock-lock:hover {
+  background: var(--tray-bg);
+  color: var(--ink);
 }
 
 .admin-space-wrap {
@@ -334,41 +236,50 @@
   display: inline-flex;
   align-items: center;
   height: 22px;
-  padding: 0 8px;
-  border-radius: 6px;
-  background: var(--azure-tint-strong);
-  color: var(--azure-text);
+  padding: 0 7px;
+  border-radius: 5px;
+  border: 1px solid var(--line-strong);
+  background: var(--tray-bg);
+  color: var(--ink-2);
   font-size: 11px;
-  font-weight: 600;
-  letter-spacing: 0.02em;
+  font-weight: 550;
   white-space: nowrap;
   flex-shrink: 0;
 }
 
 .admin-space-select {
   appearance: none;
-  height: 32px;
-  border: 0;
-  border-radius: 8px;
+  height: 30px;
+  border: 1px solid var(--line-strong);
+  border-radius: 7px;
   background: var(--sheet);
   color: var(--ink);
   font-family: var(--sans);
   font-size: 12.5px;
-  font-weight: 550;
-  padding: 0 12px;
-  box-shadow: var(--pill-shadow);
+  font-weight: 500;
+  padding: 0 10px;
   cursor: pointer;
 }
 
-/* Single Unified Calm Sheet — Zero Nested Box Clutter */
+@media (max-width: 520px) {
+  .dock-right {
+    width: 100%;
+    justify-content: space-between;
+  }
+  .admin-space-select {
+    max-width: 168px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+}
+
+/* Flat Crisp Sheet — 1px Hairline Border, Zero Blur/Slop */
 .studio-sheet {
   background: var(--sheet);
-  backdrop-filter: blur(22px) saturate(150%);
-  -webkit-backdrop-filter: blur(22px) saturate(150%);
-  border: 0;
-  border-radius: 18px;
+  border: 1px solid var(--line-strong);
+  border-radius: 12px;
   box-shadow: var(--sheet-shadow);
-  padding: 20px 16px 26px;
+  padding: 18px 16px 24px;
   display: flex;
   flex-direction: column;
   gap: 20px;
@@ -376,8 +287,8 @@
 
 @media (min-width: 640px) {
   .studio-sheet {
-    padding: 24px 30px 32px;
-    gap: 24px;
+    padding: 22px 26px 28px;
+    gap: 22px;
   }
 }
 
@@ -387,30 +298,91 @@
 }
 
 .library-section {
-  border: 0;
-  padding-top: 0;
+  border-top: 1px solid var(--line);
+  padding-top: 18px;
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: 14px;
 }
 
 .library-head {
   display: flex;
-  align-items: baseline;
+  align-items: center;
   justify-content: space-between;
-  gap: 12px;
+  flex-wrap: wrap;
+  gap: 10px 14px;
 }
 
 .pane-title {
   margin: 0;
-  font-size: 16px;
-  font-weight: 650;
-  letter-spacing: -0.015em;
+  font-size: 14.5px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
   color: var(--ink);
 }
 
-.pane-sub {
+/* =========================================================
+   QUIET BOTTOM FOOTER: STYLE & APPEARANCE SWITCHERS
+   ========================================================= */
+.site-footer {
+  width: min(100%, 960px);
+  margin-top: 20px;
+  padding: 12px 2px 4px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 10px 14px;
   font-size: 12px;
   color: var(--muted);
-  font-variant-numeric: tabular-nums;
+}
+
+.footer-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.footer-label {
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.footer-dot {
+  color: var(--line-strong);
+  user-select: none;
+}
+
+.footer-seg {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px;
+  border-radius: 7px;
+  border: 1px solid var(--line-strong);
+  background: var(--sheet);
+  gap: 2px;
+}
+
+.footer-seg-btn {
+  appearance: none;
+  height: 24px;
+  padding: 0 9px;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background-color 0.14s ease, color 0.14s ease;
+}
+
+.footer-seg-btn:hover {
+  color: var(--ink);
+}
+
+.footer-seg-btn[aria-pressed="true"] {
+  background: var(--tray-bg);
+  color: var(--ink);
+  font-weight: 600;
 }
