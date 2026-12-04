@@ -650,7 +650,7 @@ export async function openPdfReader(item, batchId, viewHref, dlHref, trigger) {
     const loadingTask = pdfjs.getDocument({
       url: viewHref,
       withCredentials: true,
-      rangeChunkSize: 131072,
+      rangeChunkSize: 524288,
       disableRange: false,
       disableStream: false,
       disableAutoFetch: true,
