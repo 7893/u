@@ -31,6 +31,9 @@ const STYLE_STORAGE_KEY = "u_style_pref";
 const THEME_MODES = ["auto", "light", "dark"];
 const STYLE_MODES = ["graphite", "paper"];
 
+const STYLE_LABELS = { graphite: "石墨", paper: "纸张" };
+const THEME_LABELS = { auto: "自动", light: "浅色", dark: "深色" };
+
 const CANVAS_HEX = {
   graphite: { light: "#f7f7f8", dark: "#0c0d0e" },
   paper: { light: "#f5f3ee", dark: "#121110" },
@@ -45,11 +48,28 @@ function syncAppearanceDom(styleMode, themeMode) {
   if (t === "auto") delete root.dataset.theme;
   else root.dataset.theme = t;
 
-  for (const btn of document.querySelectorAll("[data-set-style]")) {
-    btn.setAttribute("aria-pressed", btn.dataset.setStyle === s ? "true" : "false");
+  const styleBtn = $("btn-style-toggle");
+  if (styleBtn) {
+    const nextS = STYLE_MODES[(STYLE_MODES.indexOf(s) + 1) % STYLE_MODES.length];
+    styleBtn.title = `风格：${STYLE_LABELS[s]}（点击切换${STYLE_LABELS[nextS]}）`;
+    styleBtn.setAttribute("aria-label", `切换风格（当前：${STYLE_LABELS[s]}）`);
+    const icoG = styleBtn.querySelector(".ico-style-graphite");
+    const icoP = styleBtn.querySelector(".ico-style-paper");
+    if (icoG) icoG.toggleAttribute("hidden", s !== "graphite");
+    if (icoP) icoP.toggleAttribute("hidden", s !== "paper");
   }
-  for (const btn of document.querySelectorAll("[data-set-theme]")) {
-    btn.setAttribute("aria-pressed", btn.dataset.setTheme === t ? "true" : "false");
+
+  const themeBtn = $("btn-theme-toggle");
+  if (themeBtn) {
+    const nextT = THEME_MODES[(THEME_MODES.indexOf(t) + 1) % THEME_MODES.length];
+    themeBtn.title = `外观：${THEME_LABELS[t]}（点击切换${THEME_LABELS[nextT]}）`;
+    themeBtn.setAttribute("aria-label", `切换外观（当前：${THEME_LABELS[t]}）`);
+    const icoA = themeBtn.querySelector(".ico-theme-auto");
+    const icoL = themeBtn.querySelector(".ico-theme-light");
+    const icoD = themeBtn.querySelector(".ico-theme-dark");
+    if (icoA) icoA.toggleAttribute("hidden", t !== "auto");
+    if (icoL) icoL.toggleAttribute("hidden", t !== "light");
+    if (icoD) icoD.toggleAttribute("hidden", t !== "dark");
   }
 
   const palette = CANVAS_HEX[s] || CANVAS_HEX.graphite;
@@ -79,17 +99,21 @@ function initThemeControl() {
   } catch (_) {}
   ({ styleMode, themeMode } = syncAppearanceDom(styleMode, themeMode));
 
-  for (const btn of document.querySelectorAll("[data-set-style]")) {
-    btn.addEventListener("click", () => {
-      ({ styleMode, themeMode } = syncAppearanceDom(btn.dataset.setStyle, themeMode));
+  const styleBtn = $("btn-style-toggle");
+  if (styleBtn) {
+    styleBtn.addEventListener("click", () => {
+      const next = STYLE_MODES[(STYLE_MODES.indexOf(styleMode) + 1) % STYLE_MODES.length];
+      ({ styleMode, themeMode } = syncAppearanceDom(next, themeMode));
       try {
         localStorage.setItem(STYLE_STORAGE_KEY, styleMode);
       } catch (_) {}
     });
   }
-  for (const btn of document.querySelectorAll("[data-set-theme]")) {
-    btn.addEventListener("click", () => {
-      ({ styleMode, themeMode } = syncAppearanceDom(styleMode, btn.dataset.setTheme));
+  const themeBtn = $("btn-theme-toggle");
+  if (themeBtn) {
+    themeBtn.addEventListener("click", () => {
+      const next = THEME_MODES[(THEME_MODES.indexOf(themeMode) + 1) % THEME_MODES.length];
+      ({ styleMode, themeMode } = syncAppearanceDom(styleMode, next));
       try {
         localStorage.setItem(THEME_STORAGE_KEY, themeMode);
       } catch (_) {}

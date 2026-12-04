@@ -322,67 +322,70 @@
 }
 
 /* =========================================================
-   QUIET BOTTOM FOOTER: STYLE & APPEARANCE SWITCHERS
+   QUIET BOTTOM FOOTER: MINIMAL ICON SWITCHERS
    ========================================================= */
 .site-footer {
   width: min(100%, 960px);
-  margin-top: 20px;
-  padding: 12px 2px 4px;
+  margin-top: 18px;
+  padding: 6px 2px 4px;
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
   justify-content: center;
-  gap: 10px 14px;
-  font-size: 12px;
-  color: var(--muted);
 }
 
-.footer-group {
+.footer-dock {
   display: inline-flex;
   align-items: center;
-  gap: 7px;
-}
-
-.footer-label {
-  font-size: 12px;
-  color: var(--muted);
-}
-
-.footer-dot {
-  color: var(--line-strong);
-  user-select: none;
-}
-
-.footer-seg {
-  display: inline-flex;
-  align-items: center;
-  padding: 2px;
-  border-radius: 7px;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 9px;
   border: 1px solid var(--line-strong);
   background: var(--sheet);
-  gap: 2px;
+  box-shadow: var(--pill-shadow);
 }
 
-.footer-seg-btn {
+.footer-sep {
+  width: 1px;
+  height: 14px;
+  background: var(--line-strong);
+  margin: 0 2px;
+  flex-shrink: 0;
+}
+
+.footer-ico-btn {
   appearance: none;
-  height: 24px;
-  padding: 0 9px;
+  width: 30px;
+  height: 30px;
+  padding: 0;
   border: 0;
-  border-radius: 5px;
+  border-radius: 6px;
   background: transparent;
   color: var(--muted);
-  font-size: 12px;
-  font-weight: 500;
+  display: grid;
+  place-items: center;
   cursor: pointer;
-  transition: background-color 0.14s ease, color 0.14s ease;
+  transition: background-color 0.14s ease, color 0.14s ease, transform 0.1s ease;
 }
 
-.footer-seg-btn:hover {
-  color: var(--ink);
-}
-
-.footer-seg-btn[aria-pressed="true"] {
+.footer-ico-btn:hover {
   background: var(--tray-bg);
   color: var(--ink);
-  font-weight: 600;
+}
+
+.footer-ico-btn:active {
+  transform: scale(0.94);
+}
+
+@media (max-width: 640px) {
+  .studio-wrap {
+    padding-bottom: 16px;
+  }
+  .site-footer {
+    margin-top: 12px;
+    padding: 4px 0 max(8px, env(safe-area-inset-bottom));
+  }
+  .footer-ico-btn {
+    width: 36px;
+    height: 36px;
+  }
 }
