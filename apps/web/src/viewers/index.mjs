@@ -38,7 +38,15 @@ export function closeMediaModal(reason = "close") {
     mediaSessionCleanup = null;
   }
   const modal = $("media-modal");
-  if (modal) modal.hidden = true;
+  if (modal) {
+    modal.classList.remove("is-fullscreen");
+    modal.hidden = true;
+  }
+  const btnFs = $("media-fullscreen");
+  if (btnFs) {
+    btnFs.classList.remove("is-active");
+    btnFs.setAttribute("aria-pressed", "false");
+  }
   mediaOpen = false;
   document.body.style.overflow = "";
   const shell = document.querySelector(".viewport-shell");
@@ -59,7 +67,15 @@ function wireMediaModal() {
   mediaModalWired = true;
   const modal = $("media-modal");
   const closeBtn = $("media-close");
+  const fsBtn = $("media-fullscreen");
   if (closeBtn) closeBtn.addEventListener("click", () => closeMediaModal("close"));
+  if (fsBtn && modal) {
+    fsBtn.addEventListener("click", () => {
+      const active = modal.classList.toggle("is-fullscreen");
+      fsBtn.classList.toggle("is-active", active);
+      fsBtn.setAttribute("aria-pressed", active ? "true" : "false");
+    });
+  }
   if (modal) {
     modal.addEventListener("click", (e) => {
       if (e.target === modal) closeMediaModal("close");
