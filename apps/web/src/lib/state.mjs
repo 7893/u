@@ -7,6 +7,7 @@ export const appState = {
   downloadCounts: {},
   inboxReceipts: [],
   searchQuery: "",
+  typeFilter: "",
   selectedFiles: new Map(),
   selectedInboxFiles: new Map(),
   authEpoch: 0,
@@ -49,6 +50,7 @@ export function resetWorkspaceState() {
   appState.downloadCounts = {};
   appState.inboxReceipts = [];
   appState.searchQuery = "";
+  appState.typeFilter = "";
   appState.selectedFiles.clear();
   appState.selectedInboxFiles.clear();
 }

@@ -362,23 +362,91 @@ function updateToolbarVisibility(normalizedBatches) {
   toolbarEl.hidden = batches.length === 0;
 }
 
-function updateWorkspaceMetrics(normalizedBatches) {
+function normalizeFileType(file) {
+  let ext = String(file?.ext || "").trim().toUpperCase();
+  if (!ext && file?.name) {
+    const m = String(file.name).match(/\.([A-Za-z0-9]{1,8})$/);
+    if (m) ext = m[1].toUpperCase();
+  }
+  if (ext === "JPEG") return "JPG";
+  return ext || "OTHER";
+}
+
+function computeFileTypeSummary(normalizedBatches) {
+  const counts = new Map();
+  for (const b of normalizedBatches) {
+    for (const f of b.files || []) {
+      const t = normalizeFileType(f);
+      counts.set(t, (counts.get(t) || 0) + 1);
+    }
+  }
+  const sorted = Array.from(counts.entries()).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
+  if (sorted.length <= 4) {
+    return {
+      entries: sorted.map(([key, count]) => ({ key, label: key === "OTHER" ? "其他" : key, count })),
+      topKeys: new Set(sorted.map(([key]) => key)),
+    };
+  }
+  const top4 = sorted.slice(0, 4);
+  const restCount = sorted.slice(4).reduce((acc, [, n]) => acc + n, 0);
+  return {
+    entries: [
+      ...top4.map(([key, count]) => ({ key, label: key === "OTHER" ? "其他" : key, count })),
+      { key: "OTHER", label: "其他", count: restCount },
+    ],
+    topKeys: new Set(top4.map(([key]) => key)),
+  };
+}
+
+function updateWorkspaceMetrics(normalizedBatches, onRefreshStats) {
   const dockMetrics = $("dock-metrics");
-  const libSub = $("library-sub");
+  if (!dockMetrics) return;
   if (!appState.manifestData) {
-    if (dockMetrics) dockMetrics.hidden = true;
+    dockMetrics.hidden = true;
+    dockMetrics.replaceChildren();
     return;
   }
   const batches = normalizedBatches || getNormalizedBatches(appState.manifestData);
-  const totalFiles = batches.reduce((acc, b) => acc + (b.files ? b.files.length : 0), 0);
-  const inboxCnt = (appState.inboxReceipts || []).length;
-  if (dockMetrics) {
-    dockMetrics.textContent = `${batches.length} 组 · ${totalFiles} 份文件 · ${inboxCnt} 份已收`;
-    dockMetrics.hidden = false;
+  const { entries } = computeFileTypeSummary(batches);
+  if (!entries.length) {
+    dockMetrics.hidden = true;
+    dockMetrics.replaceChildren();
+    return;
   }
-  if (libSub) {
-    libSub.textContent = "";
-  }
+
+  const frag = document.createDocumentFragment();
+  entries.forEach((entry, idx) => {
+    if (idx > 0) {
+      const sep = document.createElement("span");
+      sep.className = "metric-sep";
+      sep.setAttribute("aria-hidden", "true");
+      sep.textContent = "/";
+      frag.appendChild(sep);
+    }
+    const isActive = appState.typeFilter === entry.key;
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = isActive ? "metric-chip is-active" : "metric-chip";
+    btn.setAttribute("aria-pressed", isActive ? "true" : "false");
+    btn.title = isActive ? `取消筛选 ${entry.label}` : `仅看 ${entry.label} 文件`;
+
+    const num = document.createElement("span");
+    num.className = "metric-chip-num";
+    num.textContent = String(entry.count);
+    const ext = document.createElement("span");
+    ext.className = "metric-chip-ext";
+    ext.textContent = entry.label;
+    btn.append(num, ext);
+
+    btn.addEventListener("click", () => {
+      appState.typeFilter = appState.typeFilter === entry.key ? "" : entry.key;
+      renderDeliveries({ onRefreshStats });
+    });
+    frag.appendChild(btn);
+  });
+
+  dockMetrics.replaceChildren(frag);
+  dockMetrics.hidden = false;
 }
 
 function matchesSearch(q, ...fields) {
@@ -401,7 +469,7 @@ export function renderDeliveries({ onRefreshStats } = {}) {
 
   const normalizedBatches = getNormalizedBatches(appState.manifestData);
   updateToolbarVisibility(normalizedBatches);
-  updateWorkspaceMetrics(normalizedBatches);
+  updateWorkspaceMetrics(normalizedBatches, onRefreshStats);
 
   if (!appState.manifestData) {
     const toolbarEl = $("tray-toolbar");
@@ -409,20 +477,30 @@ export function renderDeliveries({ onRefreshStats } = {}) {
     root.replaceChildren();
     const p = document.createElement("p");
     p.className = "delivery-state";
-    p.textContent = "正在加载共享内容…";
+    p.textContent = "加载中…";
     root.appendChild(p);
     return;
   }
 
   const q = appState.searchQuery.trim().toLowerCase();
+  const tf = appState.typeFilter || "";
+  const { topKeys } = computeFileTypeSummary(normalizedBatches);
+  const hasFilter = !!q || !!tf;
   const frag = document.createDocumentFragment();
   let renderedCount = 0;
+
+  const matchesType = (f) => {
+    if (!tf) return true;
+    const t = normalizeFileType(f);
+    if (tf === "OTHER") return !topKeys.has(t);
+    return t === tf;
+  };
 
   const filteredBatches = [];
   for (const batch of normalizedBatches) {
     const batchMatches = matchesSearch(q, batch.title, batch.date, batch.summary, batch.id);
     const files = (batch.files || []).filter(
-      (f) => batchMatches || matchesSearch(q, f.name, formatDisplayFilename(f.name), f.desc, f.ext)
+      (f) => matchesType(f) && (batchMatches || matchesSearch(q, f.name, formatDisplayFilename(f.name), f.desc, f.ext))
     );
     if (!files.length) continue;
     filteredBatches.push({ batch, files });
@@ -440,7 +518,7 @@ export function renderDeliveries({ onRefreshStats } = {}) {
     const mDetails = document.createElement("details");
     mDetails.className = "month-group";
     const isDefaultOpenMonth = mGroup.key === defaultOpenMonthKey;
-    if (isDefaultOpenMonth || !!q) {
+    if (isDefaultOpenMonth || hasFilter) {
       mDetails.open = true;
     }
 
@@ -469,7 +547,7 @@ export function renderDeliveries({ onRefreshStats } = {}) {
     mBody.className = "month-body";
     const singleInMonth = mGroup.items.length === 1;
     mGroup.items.forEach(({ batch, files }, idx) => {
-      const forceOpen = singleInMonth || (isDefaultOpenMonth && idx === 0);
+      const forceOpen = singleInMonth || hasFilter || (isDefaultOpenMonth && idx === 0);
       mBody.appendChild(buildBatchCard(batch, files, q, onRefreshStats, { forceOpen }));
       renderedCount += files.length;
     });
@@ -482,9 +560,9 @@ export function renderDeliveries({ onRefreshStats } = {}) {
   if (renderedCount === 0) {
     const empty = document.createElement("p");
     empty.className = "delivery-state";
-    empty.textContent = q
-      ? `未找到匹配「${appState.searchQuery.trim()}」的文件`
-      : "此空间暂无共享文件，可在上方上传共享";
+    empty.textContent = hasFilter
+      ? `未找到匹配的文件`
+      : "暂无共享文件，可在上方上传";
     root.appendChild(empty);
   } else {
     root.appendChild(frag);

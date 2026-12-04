@@ -206,7 +206,12 @@ function clearWorkspaceUI() {
   clearDeliveryNodeCaches();
 
   const dockMetrics = $("dock-metrics");
-  if (dockMetrics) dockMetrics.hidden = true;
+  if (dockMetrics) {
+    dockMetrics.hidden = true;
+    dockMetrics.replaceChildren();
+  }
+  const adminWrap = $("admin-space-wrap");
+  if (adminWrap) adminWrap.hidden = true;
   const searchEl = $("delivery-search");
   if (searchEl) searchEl.value = "";
   const dragVeil = $("drag-veil");
@@ -293,6 +298,7 @@ async function boot() {
     appState.manifestData = null;
     appState.inboxReceipts = [];
     appState.downloadCounts = {};
+    appState.typeFilter = "";
     clearSelection();
     clearInboxSelection();
     closeEmailComposer();
@@ -304,6 +310,7 @@ async function boot() {
     gateErr.hidden = true;
     viewGate.hidden = true;
     viewWs.hidden = false;
+    if (btnLock) btnLock.hidden = false;
     renderSpacesBar(handleSpaceSwitch);
     wireSelectionBar({
       onOpenComposer: (items) => openEmailComposer(items),
@@ -325,6 +332,7 @@ async function boot() {
     clearWorkspaceUI();
     viewWs.hidden = true;
     viewGate.hidden = false;
+    if (btnLock) btnLock.hidden = true;
     pwdInput.value = "";
     setPwdVisible(false);
     if (!logoutPending && window.innerWidth >= 760) pwdInput.focus();
