@@ -105,6 +105,7 @@ pub struct AiConfig {
 #[derive(Clone, Debug)]
 pub struct Config {
     pub bind_addr: String,
+    pub public_dir: PathBuf,
     pub db_path: PathBuf,
     pub stats_seed_path: PathBuf,
     pub max_upload_bytes: u64,
@@ -614,8 +615,10 @@ impl Config {
             fallback_targets,
         };
 
+        let public_dir = root.join("public");
         Ok(Self {
             bind_addr,
+            public_dir,
             db_path,
             stats_seed_path,
             max_upload_bytes,

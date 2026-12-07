@@ -166,6 +166,9 @@ pub fn build_router(state: Arc<AppState>) -> Router {
         .route("/u/auth", get(handle_auth_get).post(handle_auth_post))
         .route("/u/logout", post(handle_logout))
         .route("/u/spaces", get(handle_spaces))
+        .route("/u/app/{*path}", get(handle_app_asset))
+        .route("/u/fonts/{*path}", get(handle_font_asset))
+        .route("/u/pdfjs/{*path}", get(handle_pdfjs_asset))
         .route("/u/manifest.json", get(handle_manifest))
         .route("/u/stats.json", get(handle_stats))
         .route("/u/files/{*path}", get(handle_file_download))
@@ -569,6 +572,79 @@ async fn handle_put(
         }),
     )
         .into_response()
+}
+
+async fn serve_authed_public_asset(
+    state: &AppState,
+    headers: &HeaderMap,
+    raw_path: &str,
+    subdir: &str,
+    internal_prefix: &str,
+    allowlist: Option<&[&str]>,
+) -> Response {
+    if let Err(st) = authenticate_request(state, headers) {
+        return empty_status(st);
+    }
+    let Some(rel) = sanitize_rel_path(raw_path) else {
+        return empty_status(StatusCode::NOT_FOUND);
+    };
+    if let Some(allowed) = allowlist {
+        if !allowed.iter().any(|item| *item == rel) {
+            return empty_status(StatusCode::NOT_FOUND);
+        }
+    }
+    if !state.config.public_dir.join(subdir).join(&rel).is_file() {
+        return empty_status(StatusCode::NOT_FOUND);
+    }
+    accel_response(&format!("{internal_prefix}/{rel}"))
+}
+
+async fn handle_app_asset(
+    State(state): State<Arc<AppState>>,
+    headers: HeaderMap,
+    Path(raw_path): Path<String>,
+) -> Response {
+    serve_authed_public_asset(
+        &state,
+        &headers,
+        &raw_path,
+        "app",
+        "/u/_internal_app",
+        Some(&["workspace.js", "workspace.css"]),
+    )
+    .await
+}
+
+async fn handle_font_asset(
+    State(state): State<Arc<AppState>>,
+    headers: HeaderMap,
+    Path(raw_path): Path<String>,
+) -> Response {
+    serve_authed_public_asset(
+        &state,
+        &headers,
+        &raw_path,
+        "fonts",
+        "/u/_internal_fonts",
+        None,
+    )
+    .await
+}
+
+async fn handle_pdfjs_asset(
+    State(state): State<Arc<AppState>>,
+    headers: HeaderMap,
+    Path(raw_path): Path<String>,
+) -> Response {
+    serve_authed_public_asset(
+        &state,
+        &headers,
+        &raw_path,
+        "pdfjs",
+        "/u/_internal_pdfjs",
+        None,
+    )
+    .await
 }
 
 async fn handle_file_download(

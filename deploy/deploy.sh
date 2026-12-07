@@ -67,6 +67,8 @@ UPLOAD_FILES=(
   dist/index.html dist/index.html.gz
   dist/app.js dist/app.js.gz
   dist/app.css dist/app.css.gz
+  dist/app/workspace.js dist/app/workspace.js.gz
+  dist/app/workspace.css dist/app/workspace.css.gz
 )
 
 if [[ "$DEPLOY_PDFJS" -eq 1 ]]; then

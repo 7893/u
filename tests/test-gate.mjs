@@ -79,6 +79,8 @@ async function bundle(env) {
       js: await readFile(join(dir, "app.js"), "utf8"),
       css: await readFile(join(dir, "app.css"), "utf8"),
       html: await readFile(join(dir, "index.html"), "utf8"),
+      wsJs: await readFile(join(dir, "app", "workspace.js"), "utf8"),
+      wsCss: await readFile(join(dir, "app", "workspace.css"), "utf8"),
     };
   } finally {
     await rm(dir, { recursive: true, force: true });
@@ -110,13 +112,22 @@ test("sites-rs nginx templates validate signed cookies, routes, and placeholders
   });
   for (const needle of [
     "location = /u/spaces",
+    "location ^~ /u/app/",
+    "location ^~ /u/fonts/",
+    "location ^~ /u/pdfjs/",
     "location = /u/email/draft",
     "location = /u/admin/delete",
     "location ^~ /u/inbox/files/",
     "location ^~ /u/inbox/view/",
     "location ^~ /u/admin/inbox/",
+    "location ^~ /u/_internal_app/",
+    "location ^~ /u/_internal_fonts/",
+    "location ^~ /u/_internal_pdfjs/",
     "location ^~ /u/_internal_inbox_files/",
     "location ^~ /u/_internal_space_view/",
+    "limit_req zone=u_public_global",
+    "limit_conn dl_perip 3;",
+    "limit_rate_after 5m;",
     "client_max_body_size 2g;",
     "media-src 'self' blob:;",
     `add_header Alt-Svc 'h3=":443"; ma=86400' always;`,
@@ -141,37 +152,48 @@ test("sites-rs nginx templates validate signed cookies, routes, and placeholders
   }
 });
 
-test("the built page contains the configured gate prefix and optional custom fonts", async () => {
+test("the built page splits minimal login gate from authenticated workspace and custom fonts", async () => {
   const configured = "u-gate-test";
   const withPrefix = await bundle({ U_GATE_PREFIX: configured, U_DEPLOY_ENV_FILE: "/dev/null" });
   assert.equal(withPrefix.js.includes(configured), true);
   assert.equal(withPrefix.js.includes("U_GATE_PREFIX"), false);
+  // Public gate shell must stay minimal: no fonts, no workspace modals/library markup
   assert.equal(withPrefix.html.includes("/u/fonts/"), false);
   assert.equal(withPrefix.html.includes("U_FONT_PRELOAD"), false);
   assert.equal(withPrefix.html.includes("admin-space-select"), true);
-  assert.equal(withPrefix.html.includes("tray-toolbar"), true);
   assert.equal(withPrefix.html.includes("dock-brand"), true);
-  assert.equal(withPrefix.html.includes("media-modal"), true);
-  assert.equal(withPrefix.html.includes("selection-bar"), true);
-  assert.equal(withPrefix.html.includes("selection-delete"), true);
-  assert.equal(withPrefix.html.includes("selection-download"), true);
-  assert.equal(withPrefix.html.includes("selection-email"), true);
-  assert.equal(withPrefix.html.includes("email-modal"), true);
-  assert.equal(withPrefix.html.includes("共享文件库"), true);
-  assert.equal(withPrefix.html.includes('data-tab="reference"'), false);
-  assert.equal(withPrefix.html.includes('data-tab="archive"'), false);
-  assert.equal(withPrefix.html.includes("1 GB / 件"), false);
-  assert.equal(withPrefix.html.includes("TLS 1.3"), false);
-  assert.equal(withPrefix.html.includes("批号"), false);
-  assert.equal(withPrefix.js.includes("inbox-selection-bar"), true);
-  assert.equal(withPrefix.js.includes("inbox-selection-delete"), true);
-  assert.equal(withPrefix.js.includes("inbox-selection-download"), true);
-  assert.equal(withPrefix.js.includes("inbox-selection-email"), true);
-  assert.equal(withPrefix.js.includes("常用参考资料库"), false);
-  assert.equal(withPrefix.js.includes("继续投递"), false);
-  assert.equal(withPrefix.js.includes("双语润色"), false);
-  assert.equal(withPrefix.js.includes("is-lang"), false);
+  assert.equal(withPrefix.html.includes("view-gate"), true);
+  assert.equal(withPrefix.html.includes("view-ws"), false);
+  assert.equal(withPrefix.html.includes("media-modal"), false);
+  assert.equal(withPrefix.html.includes("email-modal"), false);
+  assert.equal(withPrefix.html.includes("共享文件库"), false);
+  assert.equal(withPrefix.js.includes("/u/app/workspace.js"), true);
+  assert.equal(withPrefix.js.includes("inbox-selection-bar"), false);
   assert.equal(withPrefix.css.includes("/u/fonts/"), false);
+
+  // Authenticated workspace bundle carries full workspace UI and controls
+  assert.equal(withPrefix.wsJs.includes("tray-toolbar"), true);
+  assert.equal(withPrefix.wsJs.includes("media-modal"), true);
+  assert.equal(withPrefix.wsJs.includes("selection-bar"), true);
+  assert.equal(withPrefix.wsJs.includes("selection-delete"), true);
+  assert.equal(withPrefix.wsJs.includes("selection-download"), true);
+  assert.equal(withPrefix.wsJs.includes("selection-email"), true);
+  assert.equal(withPrefix.wsJs.includes("email-modal"), true);
+  assert.equal(withPrefix.wsJs.includes("共享文件库"), true);
+  assert.equal(withPrefix.wsJs.includes('data-tab="reference"'), false);
+  assert.equal(withPrefix.wsJs.includes('data-tab="archive"'), false);
+  assert.equal(withPrefix.wsJs.includes("1 GB / 件"), false);
+  assert.equal(withPrefix.wsJs.includes("TLS 1.3"), false);
+  assert.equal(withPrefix.wsJs.includes("批号"), false);
+  assert.equal(withPrefix.wsJs.includes("inbox-selection-bar"), true);
+  assert.equal(withPrefix.wsJs.includes("inbox-selection-delete"), true);
+  assert.equal(withPrefix.wsJs.includes("inbox-selection-download"), true);
+  assert.equal(withPrefix.wsJs.includes("inbox-selection-email"), true);
+  assert.equal(withPrefix.wsJs.includes("常用参考资料库"), false);
+  assert.equal(withPrefix.wsJs.includes("继续投递"), false);
+  assert.equal(withPrefix.wsJs.includes("双语润色"), false);
+  assert.equal(withPrefix.wsJs.includes("is-lang"), false);
+  assert.equal(withPrefix.wsCss.includes("/u/fonts/"), false);
 
   const withDefault = await bundle({ U_DEPLOY_ENV_FILE: "/dev/null" });
   assert.equal(withDefault.js.includes("u-gate"), true);
@@ -182,10 +204,13 @@ test("the built page contains the configured gate prefix and optional custom fon
     U_DEPLOY_ENV_FILE: "/dev/null",
     U_CUSTOM_FONTS: "1",
   });
-  assert.equal(withFonts.html.includes("/u/fonts/Inter-UI-VF.woff2"), true);
-  assert.equal(withFonts.html.includes("/u/fonts/NotoSansSC-UI-VF.woff2"), true);
-  assert.equal(withFonts.css.includes("/u/fonts/Inter-UI-VF.woff2"), true);
-  assert.equal(withFonts.css.includes("/u/fonts/NotoSansSC-Ext-VF.woff2"), true);
+  // Fonts must NEVER be preloaded or declared in unauthenticated shell
+  assert.equal(withFonts.html.includes("/u/fonts/"), false);
+  assert.equal(withFonts.css.includes("/u/fonts/"), false);
+  // Fonts are declared exclusively inside authenticated workspace.css
+  assert.equal(withFonts.wsCss.includes("/u/fonts/Inter-UI-VF.woff2"), true);
+  assert.equal(withFonts.wsCss.includes("/u/fonts/NotoSansSC-UI-VF.woff2"), true);
+  assert.equal(withFonts.wsCss.includes("/u/fonts/NotoSansSC-Ext-VF.woff2"), true);
 });
 
 test("fmtTime converts UTC ISO timestamps silently to Singapore local time (UTC+8)", async () => {

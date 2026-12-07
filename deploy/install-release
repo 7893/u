@@ -84,7 +84,7 @@ install_www() {
   sudo install -o "$INSTALL_USER" -g "$INSTALL_GROUP" -m 0644 -- "$1" "$2"
 }
 
-sudo mkdir -p "$BASE/public" "$BASE/bin"
+sudo mkdir -p "$BASE/public" "$BASE/public/app" "$BASE/bin"
 
 install_www "$STAGE/index.html" "$BASE/public/index.html"
 install_www "$STAGE/index.html.gz" "$BASE/public/index.html.gz"
@@ -92,6 +92,10 @@ install_www "$STAGE/app.js" "$BASE/public/app.js"
 install_www "$STAGE/app.js.gz" "$BASE/public/app.js.gz"
 install_www "$STAGE/app.css" "$BASE/public/app.css"
 install_www "$STAGE/app.css.gz" "$BASE/public/app.css.gz"
+install_www "$STAGE/workspace.js" "$BASE/public/app/workspace.js"
+install_www "$STAGE/workspace.js.gz" "$BASE/public/app/workspace.js.gz"
+install_www "$STAGE/workspace.css" "$BASE/public/app/workspace.css"
+install_www "$STAGE/workspace.css.gz" "$BASE/public/app/workspace.css.gz"
 
 if [ "$DEPLOY_PDFJS" -eq 1 ]; then
   mkdir -p "$STAGE/pdfjs"

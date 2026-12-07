@@ -2,8 +2,6 @@ import { attachEventBridge, createProbe } from "@u/telemetry";
 
 import "./styles/tokens.css";
 import "./styles/layout.css";
-import "./styles/components.css";
-import "./styles/modals.css";
 import {
   derivePassKey,
   LOGOUT_STORAGE_KEY,
@@ -11,19 +9,7 @@ import {
   restoreLogoutPending,
   saveLogoutPending,
 } from "./lib/auth.mjs";
-import { $ } from "./lib/format.mjs";
-import { appState, resetWorkspaceState, setAuthContext } from "./lib/state.mjs";
 import { emitTrack } from "./lib/telemetry.mjs";
-import { abortApiRequests, fetchStatsOnly, fetchWorkspaceData } from "./services/api.mjs";
-import { clearUppyQueueOnLock, initUploader } from "./services/uploader.mjs";
-import { applyDownloadedCountDiffs, clearDeliveryNodeCaches, renderDeliveries, wireDeliveryControls } from "./ui/deliveries.mjs";
-import { closeEmailComposer, openEmailComposer, wireEmailModal } from "./ui/email_modal.mjs";
-import { renderReceipts } from "./ui/inbox.mjs";
-import { renderQueue, wireUploadZone } from "./ui/queue.mjs";
-import { clearInboxSelection, clearSelection, renderSelectionBar, wireSelectionBar } from "./ui/selection_bar.mjs";
-import { renderSpacesBar } from "./ui/spaces_bar.mjs";
-import { closeAnyViewer } from "./viewers/index.mjs";
-import { flushPdfTelemetry, isPdfOpen, resumePdfTimer, setPdfStatsRefreshCallback } from "./viewers/pdf.mjs";
 
 const PAGE_ENTER_TS = Date.now();
 const THEME_STORAGE_KEY = "u_theme_pref";
@@ -38,6 +24,12 @@ const CANVAS_HEX = {
   graphite: { light: "#f7f7f8", dark: "#0c0d0e" },
   paper: { light: "#f5f3ee", dark: "#121110" },
 };
+
+const $ = (id) => document.getElementById(id);
+
+let workspaceModule = null;
+let workspaceCssLoaded = false;
+let workspaceRetrySeq = 0;
 
 function syncAppearanceDom(styleMode, themeMode) {
   const s = STYLE_MODES.includes(styleMode) ? styleMode : "graphite";
@@ -126,13 +118,13 @@ function mountTelemetry() {
     const probe = createProbe({
       endpoint: "/u/track",
       onBeforeLeave: (reason) => {
-        if (isPdfOpen()) flushPdfTelemetry(reason, true);
+        if (workspaceModule) workspaceModule.onBeforePageLeave(reason);
       },
     });
     attachEventBridge(probe);
     probe.startPageLifecycle({
       getInitialDetail: () => ({
-        initial_state: appState.manifestData ? "unlocked" : "locked",
+        initial_state: workspaceModule && workspaceModule.isWorkspaceLoaded() ? "unlocked" : "locked",
         enter_epoch_ms: PAGE_ENTER_TS,
       }),
     });
@@ -142,97 +134,47 @@ function mountTelemetry() {
   }
 }
 
-async function refreshStatsInPlace() {
-  const res = await fetchStatsOnly(appState.activeSpace);
-  if (!res) return;
-  if (res.expired) {
-    if (typeof appState.onSessionExpired === "function") {
-      appState.onSessionExpired("口令会话已过期，请重新输入口令");
-    }
-    return;
-  }
-  const previous = appState.downloadCounts;
-  appState.downloadCounts = res.downloads;
-  applyDownloadedCountDiffs(previous, res.downloads);
-
-  if (JSON.stringify(appState.inboxReceipts) !== JSON.stringify(res.receipts)) {
-    const grew = (res.receipts || []).length > (appState.inboxReceipts || []).length;
-    appState.inboxReceipts = res.receipts;
-    renderReceipts({ onRefreshStats: refreshStatsInPlace, onRefreshAll: () => loadWorkspace(), autoOpen: grew });
-  }
+function loadWorkspaceCss() {
+  if (workspaceCssLoaded) return Promise.resolve();
+  return new Promise((resolve, reject) => {
+    const existing = $("u-workspace-css");
+    if (existing) existing.remove();
+    const link = document.createElement("link");
+    link.id = "u-workspace-css";
+    link.rel = "stylesheet";
+    link.href = workspaceRetrySeq > 0 ? `/u/app/workspace.css?r=${workspaceRetrySeq}` : "/u/app/workspace.css";
+    link.onload = () => {
+      workspaceCssLoaded = true;
+      resolve();
+    };
+    link.onerror = () => {
+      link.remove();
+      reject(new Error("workspace css load failed"));
+    };
+    document.head.appendChild(link);
+  });
 }
 
-async function loadWorkspace() {
-  wireDeliveryControls({ onRefreshStats: refreshStatsInPlace });
-  const root = $("delivery-root");
-  if (root && !appState.manifestData) {
-    root.replaceChildren();
-    const loading = document.createElement("p");
-    loading.className = "delivery-state";
-    loading.textContent = "正在加载共享内容…";
-    root.appendChild(loading);
-  }
+async function ensureWorkspaceBundle() {
+  const jsUrl = workspaceRetrySeq > 0 ? `/u/app/workspace.js?r=${workspaceRetrySeq}` : "/u/app/workspace.js";
   try {
-    const res = await fetchWorkspaceData(appState.activeSpace);
-    if (res.aborted) return;
-    if (res.expired) {
-      if (typeof appState.onSessionExpired === "function") {
-        appState.onSessionExpired("口令会话已过期，请重新输入口令");
-      }
-      return;
-    }
-    appState.manifestData = res.manifest;
-    appState.downloadCounts = res.downloads;
-    appState.inboxReceipts = res.receipts;
-    renderReceipts({ onRefreshStats: refreshStatsInPlace, onRefreshAll: () => loadWorkspace() });
-    renderDeliveries({ onRefreshStats: refreshStatsInPlace });
-  } catch (_) {
-    if (root) {
-      root.replaceChildren();
-      const errEl = document.createElement("p");
-      errEl.className = "delivery-state";
-      errEl.textContent = "文件列表加载失败，请刷新页面重试";
-      root.appendChild(errEl);
-    }
+    const [, mod] = await Promise.all([
+      loadWorkspaceCss(),
+      workspaceModule ? Promise.resolve(workspaceModule) : import(jsUrl),
+    ]);
+    workspaceModule = mod;
+    return mod;
+  } catch (err) {
+    workspaceRetrySeq += 1;
+    throw err;
   }
-}
-
-function clearWorkspaceUI() {
-  resetWorkspaceState();
-  abortApiRequests();
-  closeAnyViewer("lock");
-  closeEmailComposer();
-  renderSelectionBar();
-  clearDeliveryNodeCaches();
-
-  const dockMetrics = $("dock-metrics");
-  if (dockMetrics) {
-    dockMetrics.hidden = true;
-    dockMetrics.replaceChildren();
-  }
-  const adminWrap = $("admin-space-wrap");
-  if (adminWrap) adminWrap.hidden = true;
-  const searchEl = $("delivery-search");
-  if (searchEl) searchEl.value = "";
-  const dragVeil = $("drag-veil");
-  if (dragVeil) dragVeil.hidden = true;
-  const rcpt = $("receipt-root");
-  if (rcpt) {
-    rcpt.hidden = true;
-    rcpt.replaceChildren();
-  }
-  const root = $("delivery-root");
-  if (root) root.replaceChildren();
-  renderSpacesBar();
 }
 
 async function boot() {
   initThemeControl();
   mountTelemetry();
-  setPdfStatsRefreshCallback(refreshStatsInPlace);
 
   const viewGate = $("view-gate");
-  const viewWs = $("view-ws");
   const gateForm = $("gate-form");
   const capsuleBar = $("capsule-bar");
   const pwdInput = $("pwd-input");
@@ -245,6 +187,7 @@ async function boot() {
   let logoutPending = false;
   let logoutInFlight = false;
   let authAttempts = 0;
+  let gateEpoch = 0;
 
   function setPwdVisible(visible) {
     if (!pwdInput || !btnPwdToggle) return;
@@ -294,43 +237,9 @@ async function boot() {
     else if (window.innerWidth >= 760) pwdInput.focus();
   }
 
-  function handleSpaceSwitch() {
-    appState.manifestData = null;
-    appState.inboxReceipts = [];
-    appState.downloadCounts = {};
-    appState.typeFilter = "";
-    clearSelection();
-    clearInboxSelection();
-    closeEmailComposer();
-    closeAnyViewer("lock");
-    loadWorkspace();
-  }
-
-  function showUnlocked() {
-    gateErr.hidden = true;
-    viewGate.hidden = true;
-    viewWs.hidden = false;
-    if (btnLock) btnLock.hidden = false;
-    renderSpacesBar(handleSpaceSwitch);
-    wireSelectionBar({
-      onOpenComposer: (items) => openEmailComposer(items),
-      onRefreshStats: refreshStatsInPlace,
-      onRefreshAll: () => loadWorkspace(),
-    });
-    wireEmailModal();
-    renderSelectionBar();
-    const uppy = initUploader({
-      renderQueue: (u) => renderQueue(u, refreshStatsInPlace),
-      onRefreshStats: refreshStatsInPlace,
-    });
-    wireUploadZone(uppy, refreshStatsInPlace);
-    renderQueue(uppy, refreshStatsInPlace);
-    loadWorkspace();
-  }
-
   function showLocked() {
-    clearWorkspaceUI();
-    viewWs.hidden = true;
+    gateEpoch += 1;
+    if (workspaceModule) workspaceModule.lockWorkspace();
     viewGate.hidden = false;
     if (btnLock) btnLock.hidden = true;
     pwdInput.value = "";
@@ -338,17 +247,35 @@ async function boot() {
     if (!logoutPending && window.innerWidth >= 760) pwdInput.focus();
   }
 
-  appState.onSessionExpired = (msg) => {
-    const wasUnlocked = !viewWs.hidden;
+  function handleSessionExpired(msg) {
+    const wasUnlocked = Boolean(workspaceModule && workspaceModule.isWorkspaceUnlocked());
     if (wasUnlocked) {
-      clearUppyQueueOnLock((u) => renderQueue(u, refreshStatsInPlace));
+      workspaceModule.clearUploadQueueOnLock();
       showLocked();
     }
     if (msg && gateErr) {
       gateErr.textContent = msg;
       gateErr.hidden = false;
     }
-  };
+  }
+
+  async function showUnlocked(ctx) {
+    const myEpoch = ++gateEpoch;
+    try {
+      const mod = await ensureWorkspaceBundle();
+      if (myEpoch !== gateEpoch || logoutPending) return false;
+      gateErr.hidden = true;
+      viewGate.hidden = true;
+      if (btnLock) btnLock.hidden = false;
+      mod.mountWorkspace(ctx, { onSessionExpired: handleSessionExpired });
+      return true;
+    } catch (_) {
+      if (myEpoch === gateEpoch) {
+        showGateMessage("工作区加载失败，请重试");
+      }
+      return false;
+    }
+  }
 
   function triggerShake() {
     if (!capsuleBar) return;
@@ -367,8 +294,7 @@ async function boot() {
       const res = await requestAuth("/u/auth", { method: "GET" });
       if (res.ok && !restoreLogoutPending()) {
         const ctx = await res.json().catch(() => null);
-        if (ctx) setAuthContext(ctx);
-        showUnlocked();
+        await showUnlocked(ctx);
       } else if (res.status === 429) {
         showGateMessage("验证请求过于频繁，请稍后再试。");
       } else if (res.status !== 401 && res.status !== 403) {
@@ -397,19 +323,22 @@ async function boot() {
     unlockLabel.textContent = "验证中";
     gateErr.hidden = true;
 
-    const attemptEpoch = appState.authEpoch;
+    const attemptEpoch = gateEpoch;
     try {
       const key = await derivePassKey(pwd);
       const res = await requestAuth("/u/auth", {
         method: "POST",
         headers: { "X-Pass-Key": key },
       });
-      if (logoutPending || attemptEpoch !== appState.authEpoch) return;
+      if (logoutPending || attemptEpoch !== gateEpoch) return;
       if (res.ok) {
         const ctx = await res.json().catch(() => null);
-        if (ctx) setAuthContext(ctx);
-        emitTrack("auth_ok", { attempt: authAttempts, role: appState.role, space: appState.activeSpace });
-        showUnlocked();
+        emitTrack("auth_ok", {
+          attempt: authAttempts,
+          role: ctx && ctx.role ? ctx.role : "friend",
+          space: ctx && ctx.space ? ctx.space : "default",
+        });
+        await showUnlocked(ctx);
       } else if (res.status === 429) {
         emitTrack("auth_rate_limited", { attempt: authAttempts, input_len: pwd.length });
         showGateMessage("尝试过于频繁，请稍后再试");
@@ -423,7 +352,7 @@ async function boot() {
         showGateMessage("验证服务暂不可用，请稍后重试");
       }
     } catch (_) {
-      if (!logoutPending && attemptEpoch === appState.authEpoch) showGateMessage("网络连接异常，请稍后重试");
+      if (!logoutPending && attemptEpoch === gateEpoch) showGateMessage("网络连接异常，请稍后重试");
     } finally {
       btnUnlock.disabled = logoutPending;
       unlockLabel.textContent = "进入";
@@ -434,7 +363,7 @@ async function boot() {
     saveLogoutPending(true);
     showLocked();
     emitTrack("lock", {});
-    clearUppyQueueOnLock((u) => renderQueue(u, refreshStatsInPlace));
+    if (workspaceModule) workspaceModule.clearUploadQueueOnLock();
     finishLogout();
   });
   btnRetryLogout.addEventListener("click", finishLogout);
@@ -446,15 +375,14 @@ async function boot() {
     logoutPending = pending;
     if (pending) {
       showLocked();
-      clearUppyQueueOnLock((u) => renderQueue(u, refreshStatsInPlace));
+      if (workspaceModule) workspaceModule.clearUploadQueueOnLock();
     }
     updateLogoutControls(pending ? "退出尚未确认，请重试。" : "");
   });
 
   document.addEventListener("visibilitychange", () => {
-    if (document.visibilityState === "visible") {
-      resumePdfTimer();
-      refreshStatsInPlace();
+    if (document.visibilityState === "visible" && workspaceModule) {
+      workspaceModule.onVisibilityVisible();
     }
   });
 }

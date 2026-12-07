@@ -1210,4 +1210,119 @@ mod tests {
         assert!(!prompt_seen.contains("已移去"));
         assert!(!prompt_seen.contains("顺延"));
     }
+
+    #[tokio::test]
+    async fn gated_workspace_fonts_and_pdfjs_require_valid_session() {
+        let (_tmp, state, default_key, _bob_key, _admin_key) = setup_fixture();
+        let pub_dir = &state.config.public_dir;
+        std::fs::create_dir_all(pub_dir.join("app")).unwrap();
+        std::fs::create_dir_all(pub_dir.join("fonts")).unwrap();
+        std::fs::create_dir_all(pub_dir.join("pdfjs").join("wasm")).unwrap();
+        std::fs::write(pub_dir.join("app").join("workspace.js"), b"export {}").unwrap();
+        std::fs::write(pub_dir.join("app").join("workspace.css"), b"body{}").unwrap();
+        std::fs::write(pub_dir.join("app").join("other.js"), b"nope").unwrap();
+        std::fs::write(pub_dir.join("fonts").join("Inter-UI-VF.woff2"), b"woff2").unwrap();
+        std::fs::write(pub_dir.join("pdfjs").join("pdf.worker.min.mjs"), b"worker").unwrap();
+        std::fs::write(
+            pub_dir.join("pdfjs").join("wasm").join("openjpeg.wasm"),
+            b"wasm",
+        )
+        .unwrap();
+
+        let app = build_router(state.clone());
+
+        // Unauthenticated requests are rejected with 401
+        for uri in [
+            "/u/app/workspace.js",
+            "/u/app/workspace.css",
+            "/u/fonts/Inter-UI-VF.woff2",
+            "/u/pdfjs/pdf.worker.min.mjs",
+            "/u/pdfjs/wasm/openjpeg.wasm",
+        ] {
+            let resp = app
+                .clone()
+                .oneshot(Request::builder().uri(uri).body(Body::empty()).unwrap())
+                .await
+                .unwrap();
+            assert_eq!(resp.status(), StatusCode::UNAUTHORIZED, "uri={uri}");
+            assert!(resp.headers().get("x-accel-redirect").is_none());
+        }
+
+        // Forged regex-shaped cookie is also rejected with 401
+        let forged = format!("u_key=default.friend.9999999999.{}", "0".repeat(64));
+        let resp = app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .uri("/u/pdfjs/pdf.worker.min.mjs")
+                    .header("cookie", &forged)
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(resp.status(), StatusCode::UNAUTHORIZED);
+
+        // Authenticated friend gets X-Accel-Redirect for valid assets
+        let (st, cookie, _) = login_cookie(&app, &default_key).await;
+        assert_eq!(st, StatusCode::OK);
+
+        for (uri, expected_accel) in [
+            ("/u/app/workspace.js", "/u/_internal_app/workspace.js"),
+            ("/u/app/workspace.css", "/u/_internal_app/workspace.css"),
+            (
+                "/u/fonts/Inter-UI-VF.woff2",
+                "/u/_internal_fonts/Inter-UI-VF.woff2",
+            ),
+            (
+                "/u/pdfjs/pdf.worker.min.mjs",
+                "/u/_internal_pdfjs/pdf.worker.min.mjs",
+            ),
+            (
+                "/u/pdfjs/wasm/openjpeg.wasm",
+                "/u/_internal_pdfjs/wasm/openjpeg.wasm",
+            ),
+        ] {
+            let resp = app
+                .clone()
+                .oneshot(
+                    Request::builder()
+                        .uri(uri)
+                        .header("cookie", &cookie)
+                        .body(Body::empty())
+                        .unwrap(),
+                )
+                .await
+                .unwrap();
+            assert_eq!(resp.status(), StatusCode::OK, "uri={uri}");
+            assert_eq!(
+                resp.headers()
+                    .get("x-accel-redirect")
+                    .and_then(|v| v.to_str().ok()),
+                Some(expected_accel),
+                "uri={uri}"
+            );
+        }
+
+        // Allowlist and traversal/dotfile protections hold even when authenticated
+        for bad_uri in [
+            "/u/app/other.js",
+            "/u/fonts/missing.woff2",
+            "/u/pdfjs/.hidden",
+            "/u/pdfjs/../manifest.json",
+        ] {
+            let resp = app
+                .clone()
+                .oneshot(
+                    Request::builder()
+                        .uri(bad_uri)
+                        .header("cookie", &cookie)
+                        .body(Body::empty())
+                        .unwrap(),
+                )
+                .await
+                .unwrap();
+            assert_eq!(resp.status(), StatusCode::NOT_FOUND, "bad_uri={bad_uri}");
+        }
+    }
 }
