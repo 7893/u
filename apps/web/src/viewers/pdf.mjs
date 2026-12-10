@@ -1,6 +1,8 @@
 import { $, fmt, formatDisplayFilename } from "../lib/format.mjs";
 import { appState } from "../lib/state.mjs";
 import { emitTrack } from "../lib/telemetry.mjs";
+import { isMobileViewport } from "../ui/mobile_mode.mjs";
+import { closeBottomSheet, openBottomSheet } from "../ui/mobile_sheet.mjs";
 
 let pdfjsLibPromise = null;
 let pdfjsLibLoaded = null;
@@ -172,8 +174,11 @@ export function closePdfReader(reason = "close") {
     cleanupPdfObservers();
     pdfSession = null;
   }
+  closeBottomSheet();
   if (findBar) findBar.hidden = true;
   if (findBtn) findBtn.classList.remove("is-active");
+  const mobileFindBtn = $("pdf-mobile-find");
+  if (mobileFindBtn) mobileFindBtn.classList.remove("is-active");
   if (findInput) findInput.value = "";
   if (findCount) {
     findCount.textContent = "";
@@ -196,6 +201,12 @@ export function closePdfReader(reason = "close") {
     btnThumbs.classList.remove("is-active");
     btnThumbs.setAttribute("aria-pressed", "false");
     btnThumbs.hidden = true;
+  }
+  const mobileThumbsBtn = $("pdf-mobile-thumbs");
+  if (mobileThumbsBtn) {
+    mobileThumbsBtn.classList.remove("is-active");
+    mobileThumbsBtn.setAttribute("aria-pressed", "false");
+    mobileThumbsBtn.hidden = true;
   }
   if (sepThumbs) sepThumbs.hidden = true;
   if (thumbsPanel) thumbsPanel.hidden = true;
@@ -249,6 +260,10 @@ function setPdfPageDisplay(pageNum, totalPages) {
   const tot = $("pdf-page-total");
   if (inp && document.activeElement !== inp) inp.value = pageNum ? String(pageNum) : "";
   if (tot) tot.textContent = totalPages ? `/ ${totalPages}` : "/ —";
+  const mInp = $("pdf-mobile-page-input");
+  const mTot = $("pdf-mobile-page-total");
+  if (mInp && document.activeElement !== mInp) mInp.value = pageNum ? String(pageNum) : "";
+  if (mTot) mTot.textContent = totalPages ? `/ ${totalPages}` : "/ —";
 }
 
 function clearTextLayerHighlights(slot) {
@@ -387,42 +402,49 @@ function wirePdfModalControls() {
 
   if (btnPrev) btnPrev.addEventListener("click", () => jumpPage(-1));
   if (btnNext) btnNext.addEventListener("click", () => jumpPage(1));
+  const mPrev = $("pdf-mobile-prev");
+  const mNext = $("pdf-mobile-next");
+  if (mPrev) mPrev.addEventListener("click", () => jumpPage(-1));
+  if (mNext) mNext.addEventListener("click", () => jumpPage(1));
 
-  if (pageInput) {
+  const bindPageInput = (inp) => {
+    if (!inp) return;
     let cancelPageJump = false;
-    pageInput.addEventListener("focus", () => {
+    inp.addEventListener("focus", () => {
       cancelPageJump = false;
-      pageInput.select();
+      inp.select();
     });
-    pageInput.addEventListener("keydown", (e) => {
+    inp.addEventListener("keydown", (e) => {
       if (e.key === "Enter") {
         e.preventDefault();
         cancelPageJump = false;
-        const n = parseInt(pageInput.value.trim(), 10);
+        const n = parseInt(inp.value.trim(), 10);
         if (!Number.isNaN(n) && pdfSession) goToPage(n);
-        else if (pdfSession) pageInput.value = String(pdfSession.activePage);
-        pageInput.blur();
+        else if (pdfSession) inp.value = String(pdfSession.activePage);
+        inp.blur();
       } else if (e.key === "Escape") {
         e.preventDefault();
         e.stopPropagation();
         cancelPageJump = true;
-        if (pdfSession) pageInput.value = String(pdfSession.activePage);
-        pageInput.blur();
+        if (pdfSession) inp.value = String(pdfSession.activePage);
+        inp.blur();
       }
     });
-    pageInput.addEventListener("blur", () => {
+    inp.addEventListener("blur", () => {
       if (cancelPageJump) {
         cancelPageJump = false;
-        if (pdfSession) pageInput.value = String(pdfSession.activePage);
+        if (pdfSession) inp.value = String(pdfSession.activePage);
         return;
       }
       if (pdfSession) {
-        const n = parseInt(pageInput.value.trim(), 10);
+        const n = parseInt(inp.value.trim(), 10);
         if (!Number.isNaN(n) && n !== pdfSession.activePage) goToPage(n);
         else setPdfPageDisplay(pdfSession.activePage, pdfSession.totalPages);
       }
     });
-  }
+  };
+  bindPageInput(pageInput);
+  bindPageInput($("pdf-mobile-page-input"));
 
   const setZoom = (nextZoom) => {
     if (!pdfSession || !pdfSession.pdfDoc) return;
@@ -460,6 +482,8 @@ function wirePdfModalControls() {
     if (!pdfSession || !findBar) return;
     findBar.hidden = false;
     if (btnFindToggle) btnFindToggle.classList.add("is-active");
+    const mFind = $("pdf-mobile-find");
+    if (mFind) mFind.classList.add("is-active");
     if (findInput) {
       findInput.focus();
       findInput.select();
@@ -475,13 +499,98 @@ function wirePdfModalControls() {
     if (findBar) findBar.hidden = true;
     if (restoreFocus) btnFindToggle?.focus();
     if (btnFindToggle) btnFindToggle.classList.remove("is-active");
+    const mFind = $("pdf-mobile-find");
+    if (mFind) mFind.classList.remove("is-active");
     if (pdfSession && typeof pdfSession.clearSearch === "function") pdfSession.clearSearch();
   };
 
-  if (btnFindToggle) {
-    btnFindToggle.addEventListener("click", () => {
-      if (findBar && !findBar.hidden) closeFindBar();
-      else openFindBar();
+  const toggleFindBar = () => {
+    if (findBar && !findBar.hidden) closeFindBar();
+    else openFindBar();
+  };
+
+  if (btnFindToggle) btnFindToggle.addEventListener("click", toggleFindBar);
+  const mFindBtn = $("pdf-mobile-find");
+  if (mFindBtn) mFindBtn.addEventListener("click", toggleFindBar);
+  const mThumbsBtn = $("pdf-mobile-thumbs");
+  if (mThumbsBtn) mThumbsBtn.addEventListener("click", toggleThumbs);
+
+  const mMoreBtn = $("pdf-mobile-more");
+  if (mMoreBtn) {
+    mMoreBtn.addEventListener("click", () => {
+      if (!pdfSession) return;
+      const zoomPct = Math.round((pdfSession.zoom || 1) * 100);
+      const items = [
+        {
+          label: "文档内搜索",
+          icon: "search",
+          onSelect: () => toggleFindBar(),
+        },
+      ];
+      if (pdfSession.totalPages > 1) {
+        items.push({
+          label: "页面缩略图",
+          detail: `共 ${pdfSession.totalPages} 页`,
+          icon: "thumbs",
+          onSelect: () => toggleThumbs(),
+        });
+      }
+      items.push(
+        {
+          label: "放大显示 (+25%)",
+          detail: `当前 ${zoomPct}%`,
+          icon: "zoomIn",
+          onSelect: () => pdfSession && setZoom(pdfSession.zoom + 0.25),
+        },
+        {
+          label: "缩小显示 (-25%)",
+          detail: `当前 ${zoomPct}%`,
+          icon: "zoomOut",
+          onSelect: () => pdfSession && setZoom(pdfSession.zoom - 0.25),
+        },
+        {
+          label: "恢复默认缩放 (100%)",
+          icon: "zoomReset",
+          disabled: zoomPct === 100,
+          onSelect: () => setZoom(1.0),
+        }
+      );
+      if (extLink && extLink.getAttribute("href")) {
+        items.push({
+          label: "在新标签打开",
+          icon: "external",
+          href: extLink.getAttribute("href"),
+          target: "_blank",
+          rel: "noopener noreferrer",
+          onSelect: () => {
+            if (pdfSession) emitTrack("pdf_open_native", { batch_id: pdfSession.batchId, filename: pdfSession.filename });
+          },
+        });
+      }
+      if (dlLink && dlLink.getAttribute("href")) {
+        items.push({
+          label: "下载原文件",
+          icon: "download",
+          tone: "primary",
+          href: dlLink.getAttribute("href"),
+          download: dlLink.getAttribute("download") || pdfSession.filename,
+          onSelect: () => {
+            if (!pdfSession) return;
+            if (typeof onRefreshStatsCallback === "function") setTimeout(onRefreshStatsCallback, 1200);
+            emitTrack("file_download", {
+              batch_id: pdfSession.batchId,
+              filename: pdfSession.filename,
+              href: dlLink.getAttribute("href"),
+              from: "pdf_reader",
+            });
+          },
+        });
+      }
+      openBottomSheet({
+        title: formatDisplayFilename(pdfSession.filename),
+        subtitle: `第 ${pdfSession.activePage || 1} / ${pdfSession.totalPages || "—"} 页 · 缩放 ${zoomPct}%`,
+        items,
+      });
     });
   }
   if (btnFindClose) btnFindClose.addEventListener("click", closeFindBar);
@@ -735,8 +844,10 @@ export async function openPdfReader(item, batchId, viewHref, dlHref, trigger) {
     setPdfPageDisplay(1, pdfDoc.numPages);
     const btnThumbs = $("pdf-thumbs-toggle");
     const sepThumbs = $("pdf-thumbs-sep");
+    const mThumbs = $("pdf-mobile-thumbs");
     if (btnThumbs) btnThumbs.hidden = pdfDoc.numPages <= 1;
     if (sepThumbs) sepThumbs.hidden = pdfDoc.numPages <= 1;
+    if (mThumbs) mThumbs.hidden = pdfDoc.numPages <= 1;
     if (progressBar) {
       progressBar.classList.remove("is-indeterminate");
       progressBar.style.width = "100%";
@@ -1146,6 +1257,9 @@ export async function openPdfReader(item, batchId, viewHref, dlHref, trigger) {
             }
             renderPageNum(i);
             syncActiveThumb(i);
+            if (isMobileViewport() && typeof sess.toggleThumbsPanel === "function" && !thumbsPanel.hidden) {
+              sess.toggleThumbsPanel();
+            }
           }
         });
         sess.thumbItems.push(btn);
@@ -1172,6 +1286,10 @@ export async function openPdfReader(item, batchId, viewHref, dlHref, trigger) {
       if (btnThumbs) {
         btnThumbs.classList.toggle("is-active", opening);
         btnThumbs.setAttribute("aria-pressed", opening ? "true" : "false");
+      }
+      if (mThumbs) {
+        mThumbs.classList.toggle("is-active", opening);
+        mThumbs.setAttribute("aria-pressed", opening ? "true" : "false");
       }
       if (opening) {
         ensureThumbsBuilt();

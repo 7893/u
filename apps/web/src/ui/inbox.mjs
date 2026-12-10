@@ -14,6 +14,8 @@ import { emitTrack } from "../lib/telemetry.mjs";
 import { deleteAdminInboxFile } from "../services/api.mjs";
 import { detectViewerKind, openPreview } from "../viewers/index.mjs";
 import { openEmailComposer } from "./email_modal.mjs";
+import { isMobileSelectMode, isMobileViewport, setMobileSelectMode } from "./mobile_mode.mjs";
+import { openBottomSheet } from "./mobile_sheet.mjs";
 import {
   createInboxToolbarElement,
   isInboxSelected,
@@ -199,6 +201,11 @@ export function renderReceipts({ onRefreshStats, onRefreshAll, autoOpen = false 
         nameEl.rel = "noopener noreferrer";
         nameEl.title = `点击预览 ${displayName}`;
         nameEl.addEventListener("click", (e) => {
+          if (isMobileViewport() && isMobileSelectMode()) {
+            e.preventDefault();
+            toggleInboxSelection(selItem);
+            return;
+          }
           if (e.ctrlKey || e.metaKey || e.shiftKey || e.button === 1) {
             emitTrack("file_preview", { batch_id: "inbox", filename: r.name, href: viewHref, mode: "native_tab" });
             return;
@@ -259,7 +266,15 @@ export function renderReceipts({ onRefreshStats, onRefreshAll, autoOpen = false 
       dl.className = "receipt-btn is-primary";
       dl.href = dlHref;
       dl.setAttribute("download", r.name);
-      dl.textContent = "下载";
+      dl.setAttribute("aria-label", `下载 ${r.name}`);
+      const dlIco = document.createElement("span");
+      dlIco.className = "receipt-btn-ico";
+      dlIco.setAttribute("aria-hidden", "true");
+      dlIco.appendChild(makeInlineSvg([{ d: "M8 2.5v8M4.8 7.5l3.2 3.3 3.2-3.3M3 13.5h10" }]));
+      const dlLbl = document.createElement("span");
+      dlLbl.className = "receipt-btn-label";
+      dlLbl.textContent = "下载";
+      dl.append(dlIco, dlLbl);
       dl.addEventListener("click", () => {
         if (typeof onRefreshStats === "function") setTimeout(onRefreshStats, 1200);
         emitTrack("file_download", { batch_id: "inbox", filename: r.name, href: dlHref });
@@ -314,6 +329,117 @@ export function renderReceipts({ onRefreshStats, onRefreshAll, autoOpen = false 
         });
         acts.appendChild(delBtn);
       }
+
+      const openReceiptSheet = (triggerEl) => {
+        const picked = isInboxSelected(selItem);
+        const items = [];
+        if (canPreview) {
+          items.push({
+            label: "在线预览",
+            icon: "preview",
+            tone: "primary",
+            onSelect: () => {
+              emitTrack("file_preview", { batch_id: "inbox", filename: r.name, href: viewHref, mode: "in_page_reader" });
+              openPreview(
+                { name: r.name, bytes: r.bytes || 0 },
+                { batchId: "inbox", viewHref, dlHref, trigger: triggerEl, onStatsRefresh: onRefreshStats }
+              );
+            },
+          });
+        }
+        items.push({
+          label: "下载原文件",
+          detail: fmt(r.bytes || 0),
+          icon: "download",
+          tone: canPreview ? "default" : "primary",
+          href: dlHref,
+          download: r.name,
+          onSelect: () => {
+            if (typeof onRefreshStats === "function") setTimeout(onRefreshStats, 1200);
+            emitTrack("file_download", { batch_id: "inbox", filename: r.name, href: dlHref });
+          },
+        });
+        items.push({
+          label: "用邮件发送",
+          icon: "email",
+          onSelect: () => openEmailComposer([selItem]),
+        });
+        items.push({
+          label: picked ? "取消选择" : "选择 / 批量操作",
+          icon: picked ? "unselect" : "select",
+          onSelect: () => {
+            if (!picked) setMobileSelectMode(true);
+            toggleInboxSelection(selItem);
+          },
+        });
+        if (appState.role === "admin") {
+          items.push({
+            label: "删除文件",
+            confirmLabel: "再次点击确认永久删除",
+            icon: "delete",
+            tone: "danger",
+            onSelect: async () => {
+              try {
+                await deleteAdminInboxFile(appState.activeSpace, r.stored_name);
+                setInboxItemsSelected([selItem], false);
+                showToast(`已删除「${r.name}」`, "ok");
+                if (typeof onRefreshStats === "function") await onRefreshStats();
+              } catch (_) {
+                showToast(`删除失败，请重试`);
+              }
+            },
+          });
+        }
+        openBottomSheet({
+          title: displayName,
+          subtitle: metaParts.join(" · "),
+          items,
+        });
+      };
+
+      const moreBtn = document.createElement("button");
+      moreBtn.type = "button";
+      moreBtn.className = "receipt-btn-more";
+      moreBtn.title = "更多操作";
+      moreBtn.setAttribute("aria-label", `${r.name} 更多操作`);
+      moreBtn.setAttribute("aria-haspopup", "dialog");
+      const dotsSvg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+      dotsSvg.setAttribute("viewBox", "0 0 16 16");
+      dotsSvg.setAttribute("width", "16");
+      dotsSvg.setAttribute("height", "16");
+      dotsSvg.setAttribute("fill", "currentColor");
+      dotsSvg.setAttribute("aria-hidden", "true");
+      for (const cx of ["3.2", "8", "12.8"]) {
+        const c = document.createElementNS("http://www.w3.org/2000/svg", "circle");
+        c.setAttribute("cx", cx);
+        c.setAttribute("cy", "8");
+        c.setAttribute("r", "1.35");
+        dotsSvg.appendChild(c);
+      }
+      moreBtn.appendChild(dotsSvg);
+      moreBtn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        openReceiptSheet(moreBtn);
+      });
+      acts.appendChild(moreBtn);
+
+      li.addEventListener("click", (e) => {
+        if (!isMobileViewport()) return;
+        if (e.target.closest("a, button, input")) return;
+        if (isMobileSelectMode()) {
+          toggleInboxSelection(selItem);
+          return;
+        }
+        if (canPreview) {
+          emitTrack("file_preview", { batch_id: "inbox", filename: r.name, href: viewHref, mode: "in_page_reader" });
+          openPreview(
+            { name: r.name, bytes: r.bytes || 0 },
+            { batchId: "inbox", viewHref, dlHref, trigger: li, onStatsRefresh: onRefreshStats }
+          );
+        } else {
+          openReceiptSheet(moreBtn);
+        }
+      });
 
       bottomRow.append(meta, acts);
       li.append(topRow, bottomRow);

@@ -10,6 +10,10 @@
 <meta name="tdm-reservation" content="1">
 <meta id="meta-theme-light" name="theme-color" content="#f7f7f8" media="(prefers-color-scheme: light)">
 <meta id="meta-theme-dark" name="theme-color" content="#0c0d0e" media="(prefers-color-scheme: dark)">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="文件空间">
 <title>文件空间</title>
 <link rel="icon" href="data:,">
 <link rel="stylesheet" href="/u/app.css">
@@ -28,6 +32,12 @@
     <div class="dock-right">
       <div id="admin-space-wrap" class="admin-space-wrap" hidden>
         <select id="admin-space-select" class="admin-space-select" aria-label="切换空间"></select>
+        <button id="admin-space-mobile-btn" class="admin-space-mobile-btn" type="button" aria-label="切换空间" aria-haspopup="dialog">
+          <span id="admin-space-mobile-label" class="admin-space-mobile-label">空间</span>
+          <svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="m4 6 4 4 4-4"/>
+          </svg>
+        </button>
       </div>
 
       <div class="dock-icons">
@@ -76,7 +86,7 @@
       <form id="gate-form" class="capsule-form" autocomplete="off">
         <div id="capsule-bar" class="gate-row">
           <div class="gate-input-wrap">
-            <input id="pwd-input" class="capsule-input" type="password" placeholder="输入口令" aria-label="访问口令" required>
+            <input id="pwd-input" class="capsule-input" type="password" placeholder="输入口令" aria-label="访问口令" enterkeyhint="go" required>
             <button id="btn-pwd-toggle" class="capsule-eye" type="button" title="显示或隐藏口令" aria-label="显示口令" aria-pressed="false">
               <svg class="ico-eye-show" viewBox="0 0 20 20" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <path d="M2 10s3-5.2 8-5.2S18 10 18 10s-3 5.2-8 5.2S2 10 2 10Z"/>

@@ -1,0 +1,1234 @@
+/* =========================================================
+   MOBILE WORKSPACE & NATIVE BOTTOM SHEET (<= 640px)
+   Bundled exclusively into /u/app/workspace.css.
+   Desktop (> 640px) remains 100% untouched.
+   ========================================================= */
+
+.library-title-row {
+  display: contents;
+}
+
+.mobile-select-toggle,
+.mobile-upload-fab,
+.att-btn-more,
+.receipt-btn-more,
+.receipt-btn-ico,
+.pdf-mobile-dock,
+.pdf-mobile-more {
+  display: none;
+}
+
+/* =========================================================
+   NATIVE BOTTOM SHEET (REUSABLE ACTION / PICKER DRAWER)
+   ========================================================= */
+@keyframes msheet-up {
+  from {
+    transform: translateY(100%);
+  }
+  to {
+    transform: translateY(0);
+  }
+}
+
+.msheet-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 120;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  background: rgba(11, 15, 21, 0);
+  backdrop-filter: blur(0px);
+  -webkit-backdrop-filter: blur(0px);
+  transition: background-color 0.2s ease, backdrop-filter 0.2s ease;
+}
+
+.msheet-backdrop.is-open {
+  background: rgba(11, 15, 21, 0.52);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+}
+
+.msheet-panel {
+  width: min(100%, 500px);
+  max-height: 84dvh;
+  display: flex;
+  flex-direction: column;
+  border-radius: 22px 22px 0 0;
+  background: var(--sheet-solid);
+  border-top: 1px solid var(--line-strong);
+  box-shadow: 0 -16px 48px rgba(0, 0, 0, 0.28);
+  padding-bottom: max(12px, env(safe-area-inset-bottom));
+  transform: translateY(100%);
+  transition: transform 0.26s cubic-bezier(0.22, 1, 0.36, 1);
+  overflow: hidden;
+  overscroll-behavior: contain;
+}
+
+.msheet-backdrop.is-open .msheet-panel {
+  transform: translateY(0);
+}
+
+.msheet-handle-zone {
+  padding: 10px 0 6px;
+  display: flex;
+  justify-content: center;
+  touch-action: none;
+}
+
+.msheet-handle {
+  width: 38px;
+  height: 4px;
+  border-radius: 999px;
+  background: var(--line-strong);
+}
+
+.msheet-head {
+  padding: 4px 20px 12px;
+  border-bottom: 1px solid var(--line);
+  touch-action: none;
+}
+
+.msheet-title {
+  font-size: 15px;
+  font-weight: 650;
+  color: var(--ink);
+  line-height: 1.38;
+  word-break: break-word;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.msheet-subtitle {
+  margin-top: 3px;
+  font-size: 12.5px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.msheet-list {
+  display: flex;
+  flex-direction: column;
+  padding: 6px 10px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+}
+
+.msheet-item {
+  appearance: none;
+  width: 100%;
+  min-height: 50px;
+  padding: 10px 12px;
+  border: 0;
+  border-radius: 12px;
+  background: transparent;
+  color: var(--ink);
+  text-decoration: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 0.12s ease, color 0.12s ease;
+}
+
+.msheet-item:active {
+  background: var(--tray-bg);
+}
+
+.msheet-item-lead {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  flex: 1;
+}
+
+.msheet-item-ico {
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  background: var(--tray-bg);
+  color: var(--ink-2);
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+}
+
+.msheet-item-copy {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.msheet-item-label {
+  font-size: 15px;
+  font-weight: 550;
+  line-height: 1.3;
+  color: inherit;
+}
+
+.msheet-item-detail {
+  margin-top: 2px;
+  font-size: 12px;
+  color: var(--muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.msheet-item.is-primary .msheet-item-ico {
+  background: var(--azure);
+  color: var(--azure-fg);
+}
+
+.msheet-item.is-primary .msheet-item-label {
+  font-weight: 650;
+}
+
+.msheet-item.is-active {
+  background: var(--azure-tint);
+}
+
+.msheet-item.is-active .msheet-item-label {
+  font-weight: 650;
+  color: var(--ink);
+}
+
+.msheet-item-check {
+  color: var(--azure-text);
+  flex-shrink: 0;
+  display: grid;
+  place-items: center;
+}
+
+.msheet-item.is-danger {
+  color: var(--err-fg);
+}
+
+.msheet-item.is-danger .msheet-item-ico {
+  background: var(--err-bg);
+  color: var(--err-fg);
+}
+
+.msheet-item.is-danger.is-confirming {
+  background: var(--err-fg);
+  color: #ffffff;
+}
+
+.msheet-item.is-danger.is-confirming .msheet-item-ico {
+  background: rgba(255, 255, 255, 0.2);
+  color: #ffffff;
+}
+
+.msheet-item.is-disabled {
+  opacity: 0.45;
+  pointer-events: none;
+}
+
+.msheet-foot {
+  padding: 6px 12px 2px;
+  border-top: 1px solid var(--line);
+}
+
+.msheet-cancel {
+  appearance: none;
+  width: 100%;
+  height: 46px;
+  border: 0;
+  border-radius: 12px;
+  background: var(--tray-bg);
+  color: var(--ink);
+  font-size: 15px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.msheet-cancel:active {
+  background: var(--azure-tint-strong);
+}
+
+/* =========================================================
+   MOBILE WORKSPACE LAYOUT (<= 640px)
+   ========================================================= */
+@media (max-width: 640px) {
+  .studio-wrap {
+    width: 100%;
+    padding: 0 0 calc(96px + env(safe-area-inset-bottom));
+    gap: 0;
+  }
+
+  /* Edge-to-Edge Canvas: drop desktop outer card frame */
+  .studio-sheet {
+    background: transparent;
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
+    padding: 12px max(14px, env(safe-area-inset-right)) 14px max(14px, env(safe-area-inset-left));
+    gap: 16px;
+  }
+
+  .upload-zone {
+    gap: 10px;
+  }
+
+  .upload-zone:not(:has(#drop-queue:not([hidden]))):not(:has(#receipt-root:not([hidden]))) {
+    display: none;
+  }
+
+  /* Replace top desktop drag-drop bar with thumb-friendly floating FAB */
+  .drop-empty {
+    display: none !important;
+  }
+
+  .drop-queue {
+    padding: 14px;
+    border-radius: 16px;
+    background: var(--sheet);
+    border: 1px solid var(--line-strong);
+    box-shadow: var(--sheet-shadow);
+    gap: 12px;
+  }
+
+  .queue-title {
+    font-size: 15px;
+  }
+
+  .tool-pill,
+  .tool-ghost,
+  .tool-danger {
+    height: 34px;
+    padding: 0 12px;
+    border-radius: 9px;
+    font-size: 12.5px;
+  }
+
+  .file-row {
+    padding: 10px 12px;
+    border-radius: 12px;
+  }
+
+  .file-name {
+    font-size: 13.5px;
+  }
+
+  .file-act {
+    width: 36px;
+    height: 36px;
+    border-radius: 9px;
+  }
+
+  .primary-upload-btn {
+    height: 48px;
+    border-radius: 12px;
+    font-size: 15px;
+    font-weight: 650;
+  }
+
+  /* Floating Thumb-Reachable Upload Pill FAB */
+  .mobile-upload-fab {
+    appearance: none;
+    position: fixed;
+    right: max(16px, env(safe-area-inset-right));
+    bottom: max(20px, env(safe-area-inset-bottom));
+    z-index: 45;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 7px;
+    height: 50px;
+    padding: 0 20px 0 16px;
+    border: 0;
+    border-radius: 999px;
+    background: var(--azure);
+    color: var(--azure-fg);
+    font-size: 15px;
+    font-weight: 650;
+    letter-spacing: 0.01em;
+    box-shadow: var(--float-shadow);
+    cursor: pointer;
+    transition: transform 0.16s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.16s ease, background-color 0.14s ease;
+  }
+
+  .mobile-upload-fab:active {
+    transform: scale(0.94);
+    background: var(--azure-hover);
+  }
+
+  #view-ws.has-upload-queue .mobile-upload-fab,
+  #view-ws.has-selection .mobile-upload-fab,
+  #view-ws.is-select-mode .mobile-upload-fab {
+    opacity: 0;
+    transform: translateY(16px) scale(0.92);
+    pointer-events: none;
+  }
+
+  /* =========================================================
+     LIBRARY HEADER, MULTI-SELECT TOGGLE & MOBILE SEARCH
+     ========================================================= */
+  .library-section {
+    border-top: 0;
+    padding-top: 0;
+    gap: 12px;
+  }
+
+  .library-head {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 10px;
+  }
+
+  .library-title-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 0 2px;
+  }
+
+  .pane-title {
+    font-size: 18px;
+    font-weight: 700;
+    letter-spacing: -0.02em;
+  }
+
+  .mobile-select-toggle {
+    appearance: none;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    height: 32px;
+    padding: 0 13px;
+    border-radius: 999px;
+    border: 1px solid var(--line-strong);
+    background: var(--sheet);
+    color: var(--ink-2);
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background-color 0.14s ease, color 0.14s ease, border-color 0.14s ease;
+  }
+
+  .mobile-select-toggle:active {
+    transform: scale(0.95);
+  }
+
+  .mobile-select-toggle.is-active {
+    background: var(--azure);
+    border-color: var(--azure);
+    color: var(--azure-fg);
+  }
+
+  .tray-toolbar {
+    flex: 0 0 auto;
+    width: 100%;
+    min-width: 0;
+  }
+
+  .tray-search-ico {
+    left: 13px;
+    width: 15px;
+    height: 15px;
+  }
+
+  /* >= 16px prevents iOS Safari zoom on search focus */
+  .tray-search {
+    height: 42px;
+    padding: 0 14px 0 38px;
+    border-radius: 12px;
+    background: var(--sheet);
+    border: 1px solid var(--line-strong);
+    font-size: 16px;
+  }
+
+  /* =========================================================
+     MONTH GROUPS & INSET GROUPED BATCH CARDS
+     ========================================================= */
+  .delivery-root {
+    gap: 16px;
+  }
+
+  .month-head {
+    padding: 4px 2px;
+  }
+
+  .month-title {
+    font-size: 15px;
+    font-weight: 700;
+  }
+
+  .month-body {
+    gap: 12px;
+  }
+
+  .batch-card {
+    border-radius: 15px;
+    border: 1px solid var(--line-strong);
+    box-shadow: var(--sheet-shadow);
+  }
+
+  .batch-head {
+    padding: 13px 14px;
+    gap: 10px;
+    background: var(--tray-bg);
+  }
+
+  .batch-head:hover {
+    background: var(--tray-bg);
+  }
+
+  .batch-title {
+    font-size: 15px;
+    font-weight: 650;
+    line-height: 1.38;
+  }
+
+  .batch-summary {
+    margin-top: 3px;
+    font-size: 12.5px;
+  }
+
+  /* Hide group multi-select chip until user enters mobile select mode */
+  .batch-select-btn {
+    display: none;
+  }
+
+  #view-ws.is-select-mode .batch-select-btn {
+    display: inline-flex;
+    align-items: center;
+    height: 26px;
+    padding: 0 10px;
+    border-radius: 999px;
+    font-size: 12px;
+  }
+
+  .batch-body {
+    padding: 0;
+  }
+
+  /* =========================================================
+     NATIVE SINGLE-ROW FILE LIST ITEMS (ZERO BUTTON CLUTTER)
+     ========================================================= */
+  .delivery-row {
+    flex-wrap: nowrap;
+    align-items: center;
+    gap: 11px;
+    min-height: 64px;
+    padding: 12px 12px 12px 13px;
+    cursor: pointer;
+  }
+
+  .delivery-row:hover {
+    background: transparent;
+  }
+
+  .delivery-row:active {
+    background: var(--tray-bg);
+  }
+
+  .delivery-row.is-selected {
+    background: var(--azure-tint);
+  }
+
+  /* Circular iOS-style checkboxes: hidden by default, shown in select mode */
+  .att-check {
+    display: none;
+  }
+
+  #view-ws.is-select-mode .att-check {
+    display: grid;
+    width: 22px;
+    height: 22px;
+    border-radius: 999px;
+    border: 1.5px solid var(--dash);
+    background: var(--sheet);
+  }
+
+  #view-ws.is-select-mode .att-check:checked {
+    border-color: var(--azure);
+    background: var(--azure);
+  }
+
+  #view-ws.is-select-mode .att-check:checked::after {
+    width: 10px;
+    height: 5.5px;
+    border-left-width: 2px;
+    border-bottom-width: 2px;
+  }
+
+  .att-icon {
+    width: 40px;
+    height: 40px;
+    border-radius: 10px;
+  }
+
+  .att-ext {
+    font-size: 10px;
+  }
+
+  .att-name {
+    font-size: 14.5px;
+    font-weight: 600;
+    line-height: 1.36;
+  }
+
+  .att-meta {
+    margin-top: 3px;
+    font-size: 12px;
+    line-height: 1.4;
+  }
+
+  .delivery-actions {
+    width: auto;
+    padding-top: 0;
+    gap: 4px;
+    flex-shrink: 0;
+  }
+
+  /* Hide desktop multi-button cluster; tap row = preview, right = quick download + ⋯ sheet */
+  .att-btn-preview,
+  .att-btn-email {
+    display: none;
+  }
+
+  .att-btn-dl {
+    flex: none;
+    width: 38px;
+    height: 38px;
+    padding: 0;
+    border-radius: 10px;
+    background: var(--tray-bg);
+    color: var(--ink-2);
+  }
+
+  .att-btn-dl span {
+    display: none;
+  }
+
+  .att-btn-dl svg {
+    width: 17px;
+    height: 17px;
+  }
+
+  .att-btn-dl:hover {
+    background: var(--tray-bg);
+    color: var(--ink-2);
+  }
+
+  .att-btn-dl:active {
+    background: var(--azure);
+    color: var(--azure-fg);
+    transform: scale(0.93);
+  }
+
+  .att-btn-more {
+    appearance: none;
+    display: grid;
+    place-items: center;
+    width: 38px;
+    height: 38px;
+    padding: 0;
+    border: 0;
+    border-radius: 10px;
+    background: transparent;
+    color: var(--muted);
+    cursor: pointer;
+    flex-shrink: 0;
+  }
+
+  .att-btn-more:active {
+    background: var(--tray-bg);
+    color: var(--ink);
+    transform: scale(0.93);
+  }
+
+  /* In select mode, hide row actions so entire row cleanly toggles selection */
+  #view-ws.is-select-mode .delivery-actions,
+  #view-ws.is-select-mode .receipt-actions {
+    display: none;
+  }
+
+  /* =========================================================
+     RECEIPT DRAWER (NATIVE MOBILE INSET LIST)
+     ========================================================= */
+  .receipt-root {
+    margin-top: 0;
+  }
+
+  .receipt-drawer {
+    border-radius: 15px;
+    border: 1px solid var(--line-strong);
+    background: var(--sheet);
+    box-shadow: var(--sheet-shadow);
+  }
+
+  .receipt-head {
+    min-height: 48px;
+    padding: 12px 14px;
+    font-size: 14px;
+    font-weight: 600;
+    background: var(--tray-bg);
+  }
+
+  .receipt-drawer[open] .receipt-head {
+    border-bottom: 1px solid var(--line);
+  }
+
+  .receipt-groups {
+    padding: 6px 8px 10px;
+    max-height: none;
+  }
+
+  .receipt-month-label {
+    padding: 8px 6px 4px;
+    font-size: 12.5px;
+  }
+
+  .receipt-item {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    grid-template-rows: auto auto;
+    column-gap: 10px;
+    row-gap: 3px;
+    align-items: center;
+    padding: 11px 8px;
+    border-radius: 10px;
+    border-bottom: 1px solid var(--line);
+    cursor: pointer;
+  }
+
+  .receipt-item:last-child {
+    border-bottom: 0;
+  }
+
+  .receipt-item:hover {
+    background: transparent;
+  }
+
+  .receipt-item:active {
+    background: var(--tray-bg);
+  }
+
+  .receipt-top,
+  .receipt-bottom {
+    display: contents;
+  }
+
+  .receipt-item .att-check {
+    grid-column: 1;
+    grid-row: 1 / span 2;
+    align-self: center;
+  }
+
+  .receipt-name {
+    grid-column: 2;
+    grid-row: 1;
+    font-size: 14px;
+    font-weight: 600;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+
+  .receipt-meta {
+    grid-column: 2;
+    grid-row: 2;
+    font-size: 11.5px;
+  }
+
+  .receipt-actions {
+    grid-column: 3;
+    grid-row: 1 / span 2;
+    align-self: center;
+    gap: 2px;
+  }
+
+  .receipt-actions .receipt-btn {
+    display: none;
+  }
+
+  .receipt-actions .receipt-btn.is-primary {
+    display: grid;
+    place-items: center;
+    width: 36px;
+    height: 36px;
+    padding: 0;
+    border-radius: 10px;
+    background: var(--tray-bg);
+    color: var(--ink-2);
+  }
+
+  .receipt-actions .receipt-btn.is-primary .receipt-btn-label {
+    display: none;
+  }
+
+  .receipt-actions .receipt-btn.is-primary .receipt-btn-ico {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .receipt-actions .receipt-btn.is-primary svg {
+    width: 17px;
+    height: 17px;
+  }
+
+  .receipt-actions .receipt-btn.is-primary:active {
+    background: var(--azure);
+    color: var(--azure-fg);
+  }
+
+  .receipt-btn-more {
+    appearance: none;
+    display: grid;
+    place-items: center;
+    width: 36px;
+    height: 36px;
+    padding: 0;
+    border: 0;
+    border-radius: 10px;
+    background: transparent;
+    color: var(--muted);
+    cursor: pointer;
+  }
+
+  .receipt-btn-more:active {
+    background: var(--tray-bg);
+    color: var(--ink);
+  }
+
+  /* =========================================================
+     BOTTOM-DOCKED BATCH SELECTION BAR
+     ========================================================= */
+  @keyframes float-up-mobile {
+    from {
+      opacity: 0;
+      transform: translateY(100%);
+    }
+    to {
+      opacity: 1;
+      transform: translateY(0);
+    }
+  }
+
+  .selection-bar.is-floating {
+    left: 0;
+    right: 0;
+    bottom: 0;
+    transform: none;
+    width: 100%;
+    border-radius: 20px 20px 0 0;
+    border: 0;
+    border-top: 1px solid var(--line-strong);
+    background: var(--sheet-solid);
+    padding:
+      12px
+      max(14px, env(safe-area-inset-right))
+      max(14px, env(safe-area-inset-bottom))
+      max(14px, env(safe-area-inset-left));
+    flex-direction: column;
+    align-items: stretch;
+    gap: 10px;
+    animation: float-up-mobile 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .selection-bar .selection-info {
+    height: auto;
+    justify-content: space-between;
+  }
+
+  .selection-bar .selection-count {
+    font-size: 14px;
+  }
+
+  .selection-bar .selection-actions {
+    height: auto;
+    width: 100%;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .selection-bar .selection-actions > button {
+    flex: 1 1 auto;
+    min-width: 0;
+    height: 40px;
+    padding: 0 12px;
+    border-radius: 10px;
+    justify-content: center;
+    font-size: 13px;
+    white-space: nowrap;
+  }
+
+  .selection-bar .selection-actions .tool-ghost {
+    flex: 0 0 auto;
+    padding: 0 12px;
+    background: var(--tray-bg);
+    color: var(--ink-2);
+  }
+
+  .inbox-selection-bar {
+    margin: 8px 10px 4px;
+    padding: 10px 12px;
+    border-radius: 12px;
+  }
+
+  .inbox-selection-bar .selection-actions > button {
+    height: 36px;
+    padding: 0 10px;
+    font-size: 12px;
+  }
+
+  .uppy-toast {
+    bottom: max(22px, env(safe-area-inset-bottom));
+    width: calc(100% - 28px);
+    padding: 12px 16px;
+    border-radius: 12px;
+    font-size: 13.5px;
+  }
+
+  /* =========================================================
+     FULLSCREEN MOBILE PDF READER + FLOATING BOTTOM DOCK
+     ========================================================= */
+  .pdf-modal {
+    padding: 0;
+    background: var(--canvas);
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+
+  .pdf-dialog {
+    width: 100%;
+    height: 100dvh;
+    border-radius: 0;
+    border: 0;
+    box-shadow: none;
+  }
+
+  #pdf-modal .pdf-bar {
+    flex-wrap: nowrap;
+    gap: 8px;
+    padding:
+      max(8px, env(safe-area-inset-top))
+      max(10px, env(safe-area-inset-right))
+      8px
+      max(10px, env(safe-area-inset-left));
+  }
+
+  #pdf-modal .pdf-bar-left {
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+
+  #pdf-modal .pdf-title {
+    font-size: 14.5px;
+    font-weight: 650;
+  }
+
+  #pdf-modal .pdf-bar-tools {
+    flex: 0 0 auto;
+    flex-wrap: nowrap;
+    gap: 6px;
+  }
+
+  /* Move secondary/reading tools to mobile bottom dock & ⋯ sheet */
+  #pdf-modal #pdf-page-ind,
+  #pdf-modal #pdf-thumbs-toggle,
+  #pdf-modal #pdf-thumbs-sep,
+  #pdf-modal #pdf-prev,
+  #pdf-modal #pdf-next,
+  #pdf-modal #pdf-zoom-out,
+  #pdf-modal #pdf-zoom-ind,
+  #pdf-modal #pdf-zoom-in,
+  #pdf-modal #pdf-find-toggle,
+  #pdf-modal #pdf-fullscreen,
+  #pdf-modal #pdf-ext-link,
+  #pdf-modal .pdf-bar-sep {
+    display: none;
+  }
+
+  #pdf-modal .pdf-tool-pill,
+  #pdf-modal .pdf-tool-btn,
+  #media-modal .pdf-tool-pill,
+  #media-modal .pdf-tool-btn {
+    height: 36px;
+    border-radius: 10px;
+  }
+
+  #pdf-modal .pdf-tool-btn,
+  #media-modal .pdf-tool-btn {
+    width: 36px;
+  }
+
+  #pdf-modal .pdf-mobile-more {
+    display: grid;
+  }
+
+  .pdf-find-bar {
+    padding: 8px 10px;
+    gap: 6px;
+  }
+
+  .pdf-find-input {
+    height: 38px;
+    border-radius: 10px;
+    font-size: 16px;
+  }
+
+  .pdf-workspace {
+    position: relative;
+  }
+
+  .pdf-thumbs-panel {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: 0;
+    z-index: 15;
+    width: 148px;
+    padding: 10px 8px calc(84px + env(safe-area-inset-bottom));
+    box-shadow: var(--float-shadow);
+  }
+
+  .pdf-stage {
+    padding: 12px 8px calc(82px + env(safe-area-inset-bottom));
+  }
+
+  .pdf-mobile-dock {
+    position: fixed;
+    left: 50%;
+    bottom: max(14px, env(safe-area-inset-bottom));
+    transform: translateX(-50%);
+    z-index: 90;
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 5px 7px;
+    border-radius: 999px;
+    border: 1px solid var(--line-strong);
+    background: var(--sheet-solid);
+    background: color-mix(in srgb, var(--sheet-solid) 90%, transparent);
+    backdrop-filter: blur(18px) saturate(160%);
+    -webkit-backdrop-filter: blur(18px) saturate(160%);
+    box-shadow: var(--float-shadow);
+  }
+
+  .pdf-mobile-dock-btn {
+    appearance: none;
+    width: 40px;
+    height: 40px;
+    border: 0;
+    border-radius: 999px;
+    background: transparent;
+    color: var(--ink);
+    font-size: 18px;
+    display: grid;
+    place-items: center;
+    cursor: pointer;
+  }
+
+  .pdf-mobile-dock-btn:active,
+  .pdf-mobile-dock-btn.is-active {
+    background: var(--azure-tint-strong);
+    color: var(--azure-text);
+  }
+
+  .pdf-mobile-page-pill {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 2px;
+    height: 36px;
+    min-width: 72px;
+    padding: 0 10px 0 6px;
+    border-radius: 999px;
+    background: var(--tray-bg);
+    color: var(--ink);
+    font-size: 13px;
+    font-weight: 650;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .pdf-mobile-page-pill:focus-within {
+    box-shadow: 0 0 0 2px var(--azure);
+  }
+
+  .pdf-mobile-page-input {
+    width: 34px;
+    height: 30px;
+    padding: 0 2px;
+    border: 0;
+    background: transparent;
+    color: var(--ink);
+    font-size: 16px;
+    font-weight: 650;
+    text-align: center;
+    font-variant-numeric: tabular-nums;
+    outline: none;
+  }
+
+  .pdf-mobile-page-total {
+    color: var(--muted);
+    font-size: 13px;
+    font-weight: 600;
+    white-space: nowrap;
+  }
+
+  .pdf-mobile-dock-sep {
+    width: 1px;
+    height: 20px;
+    background: var(--line-strong);
+    margin: 0 2px;
+  }
+
+  /* =========================================================
+     FULLSCREEN MOBILE MEDIA VIEWER
+     ========================================================= */
+  #media-modal .pdf-bar {
+    flex-wrap: nowrap;
+    gap: 8px;
+    padding:
+      max(8px, env(safe-area-inset-top))
+      max(10px, env(safe-area-inset-right))
+      8px
+      max(10px, env(safe-area-inset-left));
+  }
+
+  #media-modal .pdf-bar-left {
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+
+  #media-modal .pdf-bar-tools {
+    flex: 0 0 auto;
+    flex-wrap: nowrap;
+    gap: 6px;
+  }
+
+  #media-modal #media-fullscreen {
+    display: none;
+  }
+
+  .media-stage {
+    padding: 14px 10px max(24px, env(safe-area-inset-bottom));
+  }
+
+  .media-text-wrap {
+    padding: 14px 14px;
+    border-radius: 12px;
+  }
+
+  /* =========================================================
+     BOTTOM-SHEET EMAIL COMPOSER
+     ========================================================= */
+  #email-modal {
+    align-items: flex-end;
+    padding: 0;
+    background: rgba(11, 15, 21, 0.56);
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
+  }
+
+  #email-modal .email-dialog {
+    width: 100%;
+    height: 92dvh;
+    max-height: 92dvh;
+    border-radius: 22px 22px 0 0;
+    border: 0;
+    border-top: 1px solid var(--line-strong);
+    box-shadow: 0 -16px 48px rgba(0, 0, 0, 0.3);
+    animation: msheet-up 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  #email-modal .pdf-bar {
+    flex-wrap: nowrap;
+    padding: 12px 14px;
+    gap: 8px;
+  }
+
+  #email-modal .pdf-bar-left {
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+
+  #email-modal .pdf-bar-tools {
+    flex: 0 0 auto;
+    flex-wrap: nowrap;
+    gap: 6px;
+  }
+
+  #email-modal .pdf-tool-pill,
+  #email-modal .pdf-tool-btn {
+    height: 36px;
+    border-radius: 10px;
+  }
+
+  #email-modal .pdf-tool-btn {
+    width: 36px;
+  }
+
+  .email-body {
+    padding: 14px 16px 16px;
+    gap: 12px;
+  }
+
+  .email-chip-name {
+    max-width: 190px;
+  }
+
+  /* >= 16px prevents iOS Safari automatic viewport zoom */
+  .email-input,
+  .email-textarea {
+    font-size: 16px;
+    padding: 11px 13px;
+    border-radius: 11px;
+  }
+
+  .email-textarea {
+    min-height: 168px;
+  }
+
+  .email-footer {
+    flex-direction: column-reverse;
+    align-items: stretch;
+    gap: 10px;
+    padding:
+      12px
+      max(16px, env(safe-area-inset-right))
+      max(14px, env(safe-area-inset-bottom))
+      max(16px, env(safe-area-inset-left));
+  }
+
+  .email-footer-primary {
+    width: 100%;
+  }
+
+  .email-footer-primary .selection-btn-primary {
+    width: 100%;
+    height: 46px;
+    border-radius: 12px;
+    justify-content: center;
+    font-size: 15px;
+    font-weight: 650;
+  }
+
+  .email-footer-secondary {
+    width: 100%;
+    display: flex;
+    gap: 8px;
+  }
+
+  .email-footer-secondary .pdf-tool-pill {
+    flex: 1 1 0;
+    height: 38px;
+    border-radius: 10px;
+    justify-content: center;
+    font-size: 12.5px;
+  }
+}

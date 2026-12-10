@@ -1,5 +1,6 @@
 import "./styles/components.css";
 import "./styles/modals.css";
+import "./styles/mobile-workspace.css";
 import { $ } from "./lib/format.mjs";
 import { appState, resetWorkspaceState, setAuthContext } from "./lib/state.mjs";
 import { abortApiRequests, fetchStatsOnly, fetchWorkspaceData } from "./services/api.mjs";
@@ -12,6 +13,8 @@ import {
 } from "./ui/deliveries.mjs";
 import { closeEmailComposer, openEmailComposer, wireEmailModal } from "./ui/email_modal.mjs";
 import { renderReceipts } from "./ui/inbox.mjs";
+import { setMobileSelectMode } from "./ui/mobile_mode.mjs";
+import { closeBottomSheet } from "./ui/mobile_sheet.mjs";
 import { renderQueue, wireUploadZone } from "./ui/queue.mjs";
 import { clearInboxSelection, clearSelection, renderSelectionBar, wireSelectionBar } from "./ui/selection_bar.mjs";
 import { renderSpacesBar } from "./ui/spaces_bar.mjs";
@@ -99,6 +102,8 @@ function handleSpaceSwitch() {
   appState.typeFilter = "";
   clearSelection();
   clearInboxSelection();
+  setMobileSelectMode(false);
+  closeBottomSheet();
   closeEmailComposer();
   closeAnyViewer("lock");
   loadWorkspace();
@@ -107,6 +112,8 @@ function handleSpaceSwitch() {
 function clearWorkspaceUI() {
   resetWorkspaceState();
   abortApiRequests();
+  closeBottomSheet();
+  setMobileSelectMode(false);
   closeAnyViewer("lock");
   closeEmailComposer();
   renderSelectionBar();

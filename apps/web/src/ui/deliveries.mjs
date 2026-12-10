@@ -13,7 +13,16 @@ import { appState, selectionKey, spaceQuerySuffix } from "../lib/state.mjs";
 import { emitTrack } from "../lib/telemetry.mjs";
 import { detectViewerKind, openPreview } from "../viewers/index.mjs";
 import { openEmailComposer } from "./email_modal.mjs";
-import { isItemSelected, onSelectionChange, setItemsSelected, toggleFileSelection } from "./selection_bar.mjs";
+import { isMobileSelectMode, isMobileViewport, setMobileSelectMode } from "./mobile_mode.mjs";
+import { openBottomSheet } from "./mobile_sheet.mjs";
+import {
+  clearInboxSelection,
+  clearSelection,
+  isItemSelected,
+  onSelectionChange,
+  setItemsSelected,
+  toggleFileSelection,
+} from "./selection_bar.mjs";
 
 const badgeNodes = new Map();
 const batchSumNodes = new Map();
@@ -133,6 +142,11 @@ function buildDeliveryRow(item, batchId, batchMeta, onRefreshStats) {
     nameEl.rel = "noopener noreferrer";
     nameEl.title = `点击预览 ${displayName}`;
     nameEl.addEventListener("click", (e) => {
+      if (isMobileViewport() && isMobileSelectMode()) {
+        e.preventDefault();
+        toggleFileSelection(selItem);
+        return;
+      }
       if (e.ctrlKey || e.metaKey || e.shiftKey || e.button === 1) {
         emitTrack("file_preview", { batch_id: batchId, filename: item.name, href: viewHref, mode: "native_tab" });
         return;
@@ -231,6 +245,105 @@ function buildDeliveryRow(item, batchId, batchMeta, onRefreshStats) {
     openEmailComposer([selItem]);
   });
   actions.appendChild(mailBtn);
+
+  const openFileSheet = (triggerEl) => {
+    const picked = isItemSelected(selItem);
+    const items = [];
+    if (canPreview) {
+      items.push({
+        label: "在线预览",
+        icon: "preview",
+        tone: "primary",
+        onSelect: () => {
+          emitTrack("file_preview", { batch_id: batchId, filename: item.name, href: viewHref, mode: "in_page_reader" });
+          openPreview(item, { batchId, viewHref, dlHref, trigger: triggerEl, onStatsRefresh: onRefreshStats });
+        },
+      });
+    }
+    items.push({
+      label: "下载原文件",
+      detail: item.bytes ? fmt(item.bytes) : "",
+      icon: "download",
+      tone: canPreview ? "default" : "primary",
+      href: dlHref,
+      download: item.name,
+      onSelect: () => {
+        if (typeof onRefreshStats === "function") setTimeout(onRefreshStats, 1200);
+        emitTrack("file_download", { batch_id: batchId, filename: item.name, href: dlHref });
+      },
+    });
+    items.push({
+      label: "用邮件发送",
+      icon: "email",
+      onSelect: () => openEmailComposer([selItem]),
+    });
+    items.push({
+      label: picked ? "取消选择" : "选择 / 批量操作",
+      icon: picked ? "unselect" : "select",
+      onSelect: () => {
+        if (!picked) setMobileSelectMode(true);
+        toggleFileSelection(selItem);
+      },
+    });
+    if (canPreview) {
+      items.push({
+        label: "在新标签打开",
+        icon: "external",
+        href: viewHref,
+        target: "_blank",
+        rel: "noopener noreferrer",
+        onSelect: () => {
+          emitTrack("file_preview", { batch_id: batchId, filename: item.name, href: viewHref, mode: "native_tab" });
+        },
+      });
+    }
+    openBottomSheet({
+      title: displayName,
+      subtitle: metaParts.join(" · "),
+      items,
+    });
+  };
+
+  const moreBtn = document.createElement("button");
+  moreBtn.type = "button";
+  moreBtn.className = "att-btn-more";
+  moreBtn.title = "更多操作";
+  moreBtn.setAttribute("aria-label", `${item.name} 更多操作`);
+  moreBtn.setAttribute("aria-haspopup", "dialog");
+  const dotsSvg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  dotsSvg.setAttribute("viewBox", "0 0 16 16");
+  dotsSvg.setAttribute("width", "17");
+  dotsSvg.setAttribute("height", "17");
+  dotsSvg.setAttribute("fill", "currentColor");
+  dotsSvg.setAttribute("aria-hidden", "true");
+  for (const cx of ["3.2", "8", "12.8"]) {
+    const c = document.createElementNS("http://www.w3.org/2000/svg", "circle");
+    c.setAttribute("cx", cx);
+    c.setAttribute("cy", "8");
+    c.setAttribute("r", "1.35");
+    dotsSvg.appendChild(c);
+  }
+  moreBtn.appendChild(dotsSvg);
+  moreBtn.addEventListener("click", (e) => {
+    e.stopPropagation();
+    openFileSheet(moreBtn);
+  });
+  actions.appendChild(moreBtn);
+
+  row.addEventListener("click", (e) => {
+    if (!isMobileViewport()) return;
+    if (e.target.closest("a, button, input")) return;
+    if (isMobileSelectMode()) {
+      toggleFileSelection(selItem);
+      return;
+    }
+    if (canPreview) {
+      emitTrack("file_preview", { batch_id: batchId, filename: item.name, href: viewHref, mode: "in_page_reader" });
+      openPreview(item, { batchId, viewHref, dlHref, trigger: row, onStatsRefresh: onRefreshStats });
+    } else {
+      openFileSheet(moreBtn);
+    }
+  });
 
   row.append(check, icon, body, actions);
   return row;
@@ -572,6 +685,19 @@ export function renderDeliveries({ onRefreshStats } = {}) {
 export function wireDeliveryControls({ onRefreshStats } = {}) {
   if (deliveryWired) return;
   deliveryWired = true;
+
+  const mobileSelectBtn = $("btn-mobile-select");
+  if (mobileSelectBtn) {
+    mobileSelectBtn.addEventListener("click", () => {
+      if (isMobileSelectMode()) {
+        clearSelection();
+        clearInboxSelection();
+        setMobileSelectMode(false);
+      } else {
+        setMobileSelectMode(true);
+      }
+    });
+  }
 
   const searchEl = $("delivery-search");
   if (searchEl) {

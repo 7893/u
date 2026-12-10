@@ -57,8 +57,10 @@ export function renderQueue(uppy, onRefreshStats) {
   const btnPrimary = $("btn-primary-upload");
   const btnClear = $("btn-clear");
   const btnAddMore = $("btn-add-more");
+  const viewWs = $("view-ws");
 
   if (!files.length) {
+    if (viewWs) viewWs.classList.remove("has-upload-queue");
     dropQueue.hidden = true;
     dropEmpty.hidden = false;
     overallWrap.hidden = true;
@@ -70,6 +72,7 @@ export function renderQueue(uppy, onRefreshStats) {
     return;
   }
 
+  if (viewWs) viewWs.classList.add("has-upload-queue");
   dropEmpty.hidden = true;
   dropQueue.hidden = false;
 
@@ -303,6 +306,8 @@ export function wireUploadZone(uppy, onRefreshStats) {
     }
   });
   btnAddMore.addEventListener("click", openPicker);
+  const mobileFab = $("mobile-upload-fab");
+  if (mobileFab) mobileFab.addEventListener("click", openPicker);
 
   picker.addEventListener("change", () => {
     if (picker.files && picker.files.length) {

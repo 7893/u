@@ -63,7 +63,10 @@ export const WORKSPACE_VIEW_HTML = `
 
       <section class="library-section" aria-label="共享文件库">
         <div class="library-head">
-          <h2 class="pane-title">共享文件库</h2>
+          <div class="library-title-row">
+            <h2 class="pane-title">共享文件库</h2>
+            <button id="btn-mobile-select" class="mobile-select-toggle" type="button" aria-pressed="false">多选</button>
+          </div>
           <div id="tray-toolbar" class="tray-toolbar">
             <div class="tray-search-wrap">
               <svg class="tray-search-ico" viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -80,6 +83,14 @@ export const WORKSPACE_VIEW_HTML = `
         </div>
       </section>
     </main>
+
+    <!-- Mobile Floating Upload Trigger (Hidden on Desktop) -->
+    <button id="mobile-upload-fab" class="mobile-upload-fab" type="button" aria-label="上传文件">
+      <svg viewBox="0 0 20 20" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M10 4.2v11.6M4.2 10h11.6"/>
+      </svg>
+      <span>上传</span>
+    </button>
 
     <!-- Floating Bottom Action Bar (Only Visible When Items Selected) -->
     <div id="selection-bar" class="selection-bar is-floating is-idle" role="region" aria-label="批量操作栏" hidden>
@@ -208,6 +219,13 @@ export const WORKSPACE_OVERLAYS_HTML = `
         <span class="pdf-bar-sep" aria-hidden="true"></span>
         <a id="pdf-ext-link" class="pdf-tool-pill" href="#" target="_blank" rel="noopener noreferrer" title="在新标签打开">新标签</a>
         <a id="pdf-dl-link" class="pdf-tool-pill is-primary" href="#" download>下载</a>
+        <button id="pdf-mobile-more" class="pdf-tool-btn pdf-mobile-more" type="button" title="更多阅读选项" aria-label="更多阅读选项" aria-haspopup="dialog">
+          <svg viewBox="0 0 16 16" width="16" height="16" fill="currentColor" aria-hidden="true">
+            <circle cx="3.2" cy="8" r="1.35"/>
+            <circle cx="8" cy="8" r="1.35"/>
+            <circle cx="12.8" cy="8" r="1.35"/>
+          </svg>
+        </button>
         <button id="pdf-close" class="pdf-tool-btn is-close" type="button" title="关闭 (Esc)" aria-label="关闭预览">✕</button>
       </div>
     </header>
@@ -236,6 +254,27 @@ export const WORKSPACE_OVERLAYS_HTML = `
         </div>
         <div id="pdf-pages" class="pdf-pages"></div>
       </div>
+    </div>
+    <div id="pdf-mobile-dock" class="pdf-mobile-dock" role="toolbar" aria-label="移动端文档控制">
+      <button id="pdf-mobile-prev" class="pdf-mobile-dock-btn" type="button" aria-label="上一页">‹</button>
+      <div class="pdf-mobile-page-pill" title="点击输入页码">
+        <input id="pdf-mobile-page-input" class="pdf-mobile-page-input" type="text" inputmode="numeric" value="1" aria-label="当前页码" autocomplete="off">
+        <span id="pdf-mobile-page-total" class="pdf-mobile-page-total">/ —</span>
+      </div>
+      <button id="pdf-mobile-next" class="pdf-mobile-dock-btn" type="button" aria-label="下一页">›</button>
+      <span class="pdf-mobile-dock-sep" aria-hidden="true"></span>
+      <button id="pdf-mobile-find" class="pdf-mobile-dock-btn" type="button" aria-label="文档内搜索">
+        <svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <circle cx="7" cy="7" r="4.5"/>
+          <path d="m10.5 10.5 3 3"/>
+        </svg>
+      </button>
+      <button id="pdf-mobile-thumbs" class="pdf-mobile-dock-btn" type="button" aria-label="页面缩略图" aria-pressed="false" hidden>
+        <svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <rect x="2" y="2.5" width="12" height="11" rx="1.6"/>
+          <path d="M6 2.5v11"/>
+        </svg>
+      </button>
     </div>
   </div>
 </div>

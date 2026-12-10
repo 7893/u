@@ -2,6 +2,7 @@ import { attachEventBridge, createProbe } from "@u/telemetry";
 
 import "./styles/tokens.css";
 import "./styles/layout.css";
+import "./styles/mobile-gate.css";
 import {
   derivePassKey,
   LOGOUT_STORAGE_KEY,

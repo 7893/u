@@ -3,6 +3,7 @@ import { appState, selectionKey } from "../lib/state.mjs";
 import { emitTrack } from "../lib/telemetry.mjs";
 import { deleteAdminBatch } from "../services/api.mjs";
 import { triggerBatchDownloads } from "../services/email_dispatch.mjs";
+import { isMobileViewport, setMobileSelectMode } from "./mobile_mode.mjs";
 
 function createSelectionStore(getMap) {
   const listeners = new Set();
@@ -65,6 +66,15 @@ export const toggleInboxSelection = inboxStore.toggle;
 export const setInboxItemsSelected = inboxStore.setMany;
 export const clearInboxSelection = inboxStore.clear;
 export const onInboxSelectionChange = inboxStore.onChange;
+
+function syncWorkspaceSelectionClass() {
+  const ws = $("view-ws");
+  const totalSelected = deliveryStore.getItems().length + inboxStore.getItems().length;
+  if (ws) ws.classList.toggle("has-selection", totalSelected > 0);
+  if (totalSelected > 0 && isMobileViewport()) {
+    setMobileSelectMode(true);
+  }
+}
 
 function updateToolbarDom(dom, items, { idleCountText = "未选文件", idleBytesText = "勾选可批量处理" } = {}) {
   const { bar, countEl, bytesEl, btnClear, btnDelete, btnDownload, btnEmail } = dom;
@@ -130,6 +140,7 @@ function wireToolbarDom(
   const renderFn = () => {
     disarmDelete();
     updateToolbarDom(dom, store.getItems(), { idleCountText, idleBytesText });
+    syncWorkspaceSelectionClass();
   };
   renderFn();
   const unsubscribe = store.onChange(renderFn);
@@ -138,6 +149,9 @@ function wireToolbarDom(
     dom.btnClear.addEventListener("click", () => {
       disarmDelete();
       store.clear();
+      if (deliveryStore.getItems().length === 0 && inboxStore.getItems().length === 0) {
+        setMobileSelectMode(false);
+      }
     });
   }
   if (dom.btnDelete) {
@@ -217,6 +231,7 @@ export function renderSelectionBar() {
     deliveryStore.getItems(),
     { idleCountText: "未选文件", idleBytesText: "勾选下方文件可批量处理" }
   );
+  syncWorkspaceSelectionClass();
 }
 
 export function wireSelectionBar({ onOpenComposer, onRefreshStats, onRefreshAll } = {}) {

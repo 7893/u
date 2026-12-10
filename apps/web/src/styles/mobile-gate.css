@@ -1,0 +1,299 @@
+/* =========================================================
+   MOBILE GATE & SHARED APP BAR (<= 640px)
+   Bundled into /u/app.css — strictly public gate & top dock.
+   Desktop (> 640px) remains 100% untouched.
+   ========================================================= */
+
+.admin-space-mobile-btn {
+  display: none;
+}
+
+@media (max-width: 640px) {
+  html {
+    -webkit-text-size-adjust: 100%;
+    text-size-adjust: 100%;
+  }
+
+  .viewport-shell {
+    padding: 0;
+    justify-content: flex-start;
+    align-items: stretch;
+  }
+
+  .viewport-shell:has(#view-ws:not([hidden])) {
+    padding-top: 0;
+    padding-bottom: 0;
+  }
+
+  /* Sticky Frosted Native Top App Bar */
+  .dock {
+    position: sticky;
+    top: 0;
+    z-index: 35;
+    width: 100%;
+    padding:
+      max(10px, env(safe-area-inset-top))
+      max(12px, env(safe-area-inset-right))
+      10px
+      max(16px, env(safe-area-inset-left));
+    gap: 8px;
+    background: var(--canvas);
+    background: color-mix(in srgb, var(--canvas) 84%, transparent);
+    backdrop-filter: blur(18px) saturate(160%);
+    -webkit-backdrop-filter: blur(18px) saturate(160%);
+    border-bottom: 1px solid var(--line);
+  }
+
+  .dock-left {
+    display: contents;
+  }
+
+  .dock-brand {
+    order: 1;
+    margin-right: auto;
+    font-size: 17px;
+    font-weight: 700;
+    letter-spacing: -0.025em;
+    line-height: 1.25;
+  }
+
+  .dock-right {
+    order: 2;
+    gap: 6px;
+  }
+
+  .dock-icons {
+    gap: 2px;
+  }
+
+  .dock-ico-btn {
+    width: 40px;
+    height: 40px;
+    border-radius: 10px;
+    color: var(--ink-2);
+  }
+
+  .dock-ico-btn svg {
+    width: 17px;
+    height: 17px;
+  }
+
+  .dock-ico-btn:hover {
+    background: transparent;
+  }
+
+  .dock-ico-btn:active {
+    background: var(--tray-bg);
+    color: var(--ink);
+    transform: scale(0.92);
+  }
+
+  /* Mobile Space Switcher Pill (replaces cramped native <select>) */
+  .admin-space-select {
+    display: none;
+  }
+
+  .admin-space-mobile-btn {
+    appearance: none;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    height: 34px;
+    max-width: 132px;
+    padding: 0 10px 0 11px;
+    border: 1px solid var(--line-strong);
+    border-radius: 999px;
+    background: var(--sheet);
+    color: var(--ink);
+    font-size: 12.5px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background-color 0.12s ease, transform 0.1s ease;
+  }
+
+  .admin-space-mobile-btn:active {
+    background: var(--tray-bg);
+    transform: scale(0.96);
+  }
+
+  .admin-space-mobile-label {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .admin-space-mobile-btn svg {
+    flex-shrink: 0;
+    color: var(--muted);
+  }
+
+  /* Horizontally Scrollable File-Type Filter Pills */
+  .dock-metrics {
+    order: 3;
+    flex: 1 0 100%;
+    display: flex;
+    flex-wrap: nowrap;
+    align-items: center;
+    gap: 7px;
+    padding: 2px 0 1px;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+  }
+
+  .dock-metrics::-webkit-scrollbar {
+    display: none;
+  }
+
+  .metric-sep {
+    display: none;
+  }
+
+  .metric-chip {
+    flex-shrink: 0;
+    align-items: center;
+    gap: 4px;
+    height: 30px;
+    padding: 0 11px;
+    margin: 0;
+    border: 1px solid var(--line-strong);
+    border-radius: 999px;
+    background: var(--sheet);
+    color: var(--ink-2);
+    font-size: 12.5px;
+  }
+
+  .metric-chip:hover {
+    background: var(--sheet);
+  }
+
+  .metric-chip:active {
+    transform: scale(0.96);
+  }
+
+  .metric-chip-num {
+    font-size: 12.5px;
+    font-weight: 650;
+    color: var(--ink);
+  }
+
+  .metric-chip-ext {
+    font-size: 11px;
+    font-weight: 550;
+    color: var(--muted);
+  }
+
+  .metric-chip.is-active {
+    background: var(--azure);
+    border-color: var(--azure);
+  }
+
+  .metric-chip.is-active .metric-chip-num,
+  .metric-chip.is-active .metric-chip-ext {
+    color: var(--azure-fg);
+    text-decoration: none;
+    font-weight: 650;
+  }
+
+  /* =========================================================
+     NATIVE MOBILE LOGIN GATE (ZERO CARD BOX, ZERO iOS ZOOM)
+     ========================================================= */
+  .portal-wrap {
+    width: 100%;
+    flex: 1 0 auto;
+    justify-content: center;
+    padding:
+      24px
+      max(20px, env(safe-area-inset-right))
+      calc(14dvh + env(safe-area-inset-bottom))
+      max(20px, env(safe-area-inset-left));
+  }
+
+  .portal {
+    width: 100%;
+    max-width: 420px;
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+    box-shadow: none;
+  }
+
+  .portal-label {
+    margin: 0 0 14px;
+    font-size: 22px;
+    font-weight: 700;
+    letter-spacing: -0.025em;
+    color: var(--ink);
+  }
+
+  .capsule-form {
+    gap: 12px;
+  }
+
+  .gate-row {
+    flex-direction: column;
+    gap: 12px;
+  }
+
+  .gate-input-wrap {
+    height: 52px;
+    padding: 0 6px 0 16px;
+    border-radius: 14px;
+    border: 1.5px solid var(--line-strong);
+    background: var(--sheet);
+  }
+
+  .gate-input-wrap:focus-within {
+    border-color: var(--azure);
+    box-shadow: 0 0 0 3px var(--azure-halo);
+  }
+
+  /* >= 16px prevents iOS Safari automatic viewport zoom on focus */
+  .capsule-input {
+    font-size: 16px;
+    letter-spacing: 0.04em;
+  }
+
+  .capsule-input::placeholder {
+    font-size: 15px;
+  }
+
+  .capsule-eye {
+    width: 42px;
+    height: 42px;
+    border-radius: 10px;
+  }
+
+  .capsule-eye svg {
+    width: 18px;
+    height: 18px;
+  }
+
+  .capsule-submit {
+    width: 100%;
+    height: 50px;
+    border-radius: 14px;
+    font-size: 15.5px;
+    font-weight: 650;
+    letter-spacing: 0.02em;
+  }
+
+  .capsule-submit:active {
+    transform: scale(0.985);
+  }
+
+  .portal-err {
+    font-size: 13.5px;
+    padding: 2px 2px 0;
+  }
+
+  #btn-retry-logout {
+    width: 100%;
+    height: 46px;
+    border-radius: 12px;
+    font-size: 14px;
+    margin-top: 4px;
+  }
+}

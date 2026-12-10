@@ -169,11 +169,21 @@ test("the built page splits minimal login gate from authenticated workspace and 
   assert.equal(withPrefix.html.includes("共享文件库"), false);
   assert.equal(withPrefix.js.includes("/u/app/workspace.js"), true);
   assert.equal(withPrefix.js.includes("inbox-selection-bar"), false);
+  assert.equal(withPrefix.js.includes("u-mobile-sheet"), false);
   assert.equal(withPrefix.css.includes("/u/fonts/"), false);
+  assert.equal(withPrefix.css.includes("admin-space-mobile-btn"), true);
+  assert.equal(withPrefix.css.includes("msheet-panel"), false);
+  assert.equal(withPrefix.css.includes("mobile-upload-fab"), false);
 
   // Authenticated workspace bundle carries full workspace UI and controls
   assert.equal(withPrefix.wsJs.includes("tray-toolbar"), true);
   assert.equal(withPrefix.wsJs.includes("media-modal"), true);
+  assert.equal(withPrefix.wsJs.includes("mobile-upload-fab"), true);
+  assert.equal(withPrefix.wsJs.includes("btn-mobile-select"), true);
+  assert.equal(withPrefix.wsJs.includes("pdf-mobile-dock"), true);
+  assert.equal(withPrefix.wsJs.includes("u-mobile-sheet"), true);
+  assert.equal(withPrefix.wsCss.includes("msheet-panel"), true);
+  assert.equal(withPrefix.wsCss.includes("mobile-upload-fab"), true);
   assert.equal(withPrefix.wsJs.includes("selection-bar"), true);
   assert.equal(withPrefix.wsJs.includes("selection-delete"), true);
   assert.equal(withPrefix.wsJs.includes("selection-download"), true);
